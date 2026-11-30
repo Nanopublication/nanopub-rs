@@ -358,3 +358,60 @@ async fn publish_rejects_signed_nanopub_with_ill_typed_literal() -> Result<(), B
     );
     Ok(())
 }
+
+/// Parse and check a nanopub of the test suite, expecting it to be rejected.
+///
+/// # Arguments
+///
+/// * `path` - The path of the nanopub in the test suite.
+///
+/// # Returns
+///
+/// The error message of the rejection.
+///
+/// # Errors
+///
+/// Returns an error if the file cannot be read or if the nanopub is accepted.
+fn testsuite_rejection(path: &str) -> Result<String, Box<dyn Error>> {
+    let np_rdf = fs::read_to_string(testsuite_root().join(path))?;
+    match Nanopub::new(np_rdf.as_str()).and_then(|np| np.check()) {
+        Ok(_) => Err(format!("{path} was accepted").into()),
+        Err(error) => Ok(error.0),
+    }
+}
+
+#[test]
+fn check_rejects_graphs_outside_nanopub_namespace() -> Result<(), Box<dyn Error>> {
+    for path in [
+        "invalid/plain/assertion_graph_uri_not_matching.trig",
+        "invalid/plain/provenance_graph_uri_not_matching.trig",
+        "invalid/plain/pubinfo_graph_uri_not_matching.trig",
+        "invalid/trusty/trusty2.trig",
+    ] {
+        let error = testsuite_rejection(path)?;
+        assert!(
+            error.contains("does not start with the nanopub"),
+            "Unexpected error for {path}: {error}"
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn new_rejects_head_graph_shorter_than_nanopub_uri() {
+    let np_rdf = r#"@prefix np: <http://www.nanopub.org/nschema#> .
+<http://ex.org/H> {
+    <http://example.org/a/long/nanopub/uri> a np:Nanopublication ;
+        np:hasAssertion <http://example.org/a/long/nanopub/uri/assertion> ;
+        np:hasProvenance <http://example.org/a/long/nanopub/uri/provenance> ;
+        np:hasPublicationInfo <http://example.org/a/long/nanopub/uri/pubinfo> .
+}
+"#;
+    let error = Nanopub::new(np_rdf).unwrap_err();
+    assert!(
+        error
+            .0
+            .contains("the head graph URI http://ex.org/H does not start with the nanopub URI"),
+        "Unexpected error: {error}"
+    );
+}

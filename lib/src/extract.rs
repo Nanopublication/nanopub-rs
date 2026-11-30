@@ -46,6 +46,39 @@ impl fmt::Display for NpInfo {
     }
 }
 
+/// Get the namespace of a nanopub from its head graph URI, which must start with the nanopub URI.
+///
+/// The namespace is the nanopub URI, followed by the separator character of the head graph URI
+/// for a trusty nanopub.
+///
+/// # Arguments
+///
+/// * `head` - The URI of the head graph.
+/// * `np_uri` - The URI of the nanopub, as declared in the head graph.
+/// * `is_trusty` - Whether the nanopub URI ends with a trusty hash.
+///
+/// # Returns
+///
+/// The namespace, as the beginning of the head graph URI.
+///
+/// # Errors
+///
+/// Returns an error if the head graph URI does not start with the nanopub URI.
+fn namespace_from_head<'a>(
+    head: &'a str,
+    np_uri: &str,
+    is_trusty: bool,
+) -> Result<&'a str, NpError> {
+    let namespace_length = np_uri.len() + usize::from(is_trusty);
+    head.get(..namespace_length)
+        .filter(|namespace| namespace.starts_with(np_uri))
+        .ok_or_else(|| {
+            NpError(format!(
+                "Invalid Nanopub: the head graph URI {head} does not start with the nanopub URI {np_uri}."
+            ))
+        })
+}
+
 /// Extract graphs URLs from a nanopub: nanopub URL, head, assertion, prov, pubinfo
 pub fn extract_np_info(
     dataset: &Dataset,
@@ -133,11 +166,8 @@ pub fn extract_np_info(
     };
 
     // Getting potential ns from head graph (removing the last frag from head)
-    let original_ns = if trusty_hash.is_empty() {
-        &head_iri.as_str()[..np_iri.as_str().len()]
-    } else {
-        &head_iri.as_str()[..np_iri.as_str().len() + 1]
-    };
+    let original_ns =
+        namespace_from_head(head_iri.as_str(), np_iri.as_str(), !trusty_hash.is_empty())?;
     let np_ns = Namespace(original_ns.to_string());
 
     // Remove last char if it is # or / to get the URI
