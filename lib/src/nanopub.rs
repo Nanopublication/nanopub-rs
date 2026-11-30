@@ -1,4 +1,7 @@
-use crate::constants::{BOLD, END, NP_TEMP_URI, TEST_SERVER};
+use crate::constants::{
+    ASSERTION_SUFFIX, BOLD, END, HEAD_SUFFIX, NP_TEMP_URI, PROVENANCE_SUFFIX, PUBINFO_SUFFIX,
+    TEST_SERVER,
+};
 use crate::error::NpError;
 use crate::extract::{extract_np_info, NpInfo};
 use crate::literal::find_ill_typed_literal;
@@ -471,8 +474,8 @@ impl Nanopub {
         let mut dataset = create_base_dataset()?;
         let np_ns = Namespace(NP_TEMP_URI.to_string());
         let key_declaration_iri = np_ns.get("keyDeclaration");
-        let assertion_iri = np_ns.get("assertion");
-        let prov_iri = np_ns.get("provenance");
+        let assertion_iri = np_ns.get(ASSERTION_SUFFIX);
+        let prov_iri = np_ns.get(PROVENANCE_SUFFIX);
         let key_declaration_node = key_declaration_iri.as_ref();
         let orcid_node = NamedNodeRef::new_unchecked(orcid);
         let assertion_node = assertion_iri.as_ref();
@@ -661,10 +664,10 @@ impl Nanopub {
 pub fn create_base_dataset() -> Result<Dataset, NpError> {
     let mut dataset = Dataset::new();
     let np_ns = Namespace(NP_TEMP_URI.to_string());
-    let assertion_iri = np_ns.get("assertion");
-    let prov_iri = np_ns.get("provenance");
-    let pubinfo_iri = np_ns.get("pubinfo");
-    let head_iri = np_ns.get("Head");
+    let assertion_iri = np_ns.get(ASSERTION_SUFFIX);
+    let prov_iri = np_ns.get(PROVENANCE_SUFFIX);
+    let pubinfo_iri = np_ns.get(PUBINFO_SUFFIX);
+    let head_iri = np_ns.get(HEAD_SUFFIX);
     let np_node = NamedNodeRef::new_unchecked(NP_TEMP_URI);
     let assertion_node = assertion_iri.as_ref();
     let head_graph = GraphNameRef::from(head_iri.as_ref());
