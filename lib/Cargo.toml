@@ -28,6 +28,7 @@ serde = { version = "1.0", features = ["derive"] }
 chrono = "0.4"
 rsa = { version = "0.9", default-features = false, features = ["pem", "sha2"] }
 getrandom = { version = "0.3", default-features = false }
+dsa = "0.6"
 
 # TODO: use rsa 0.10 when out
 # rsa = { version = "0.10.0-rc.15", default-features = false, features = ["encoding", "sha2" ] }

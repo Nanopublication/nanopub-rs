@@ -443,3 +443,51 @@ fn new_rejects_head_graph_shorter_than_nanopub_uri() {
         "Unexpected error: {error}"
     );
 }
+
+#[test]
+fn check_accepts_dsa_signed_nanopub() -> Result<(), Box<dyn Error>> {
+    let np_rdf =
+        fs::read_to_string(testsuite_root().join("valid/signed/simple1-signed-dsa.1024.trig"))?;
+    let np = Nanopub::new(np_rdf.as_str())?;
+    assert_eq!(np.info.algo, "DSA");
+    np.check()?;
+    Ok(())
+}
+
+#[test]
+fn check_rejects_dsa_signature_not_matching_content() -> Result<(), Box<dyn Error>> {
+    let np_rdf =
+        fs::read_to_string(testsuite_root().join("invalid/signed/simple1-invalid-dsa.trig"))?;
+    let error = Nanopub::new(np_rdf.as_str())?.check().unwrap_err();
+    assert!(
+        error.0.contains("DSA verification error"),
+        "Unexpected error: {error}"
+    );
+    Ok(())
+}
+
+#[test]
+fn check_rejects_unsupported_signature_algorithm() -> Result<(), Box<dyn Error>> {
+    let profile = ProfileBuilder::new(get_test_key()).build()?;
+    let np_rdf = fs::read_to_string("./tests/resources/simple1-rsa.trig")?;
+    let signed_rdf = Nanopub::new(np_rdf.as_str())?.sign(&profile)?.rdf()?;
+    let declared_algorithm = "npx:hasAlgorithm \"RSA\"";
+    assert!(
+        signed_rdf.contains(declared_algorithm),
+        "Snippet not found: {declared_algorithm}"
+    );
+    let error = Nanopub::new(
+        signed_rdf
+            .replace(declared_algorithm, "npx:hasAlgorithm \"ECDSA\"")
+            .as_str(),
+    )?
+    .check()
+    .unwrap_err();
+    assert!(
+        error
+            .0
+            .contains("the signature algorithm ECDSA is not supported"),
+        "Unexpected error: {error}"
+    );
+    Ok(())
+}

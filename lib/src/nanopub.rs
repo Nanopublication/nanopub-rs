@@ -9,6 +9,7 @@ use crate::network::{fetch_np, publish_np};
 use crate::profile::NpProfile;
 use crate::sign::{make_trusty, normalize_dataset, replace_bnodes, replace_ns_in_quads};
 use crate::utils::{parse_rdf, serialize_rdf, Namespace};
+use crate::verify::SignatureAlgorithm;
 use crate::vocab::{dct, foaf, np, npx, pav, prov};
 
 use base64::{engine, Engine as _};
@@ -18,8 +19,7 @@ use oxrdf::{
     Dataset, GraphNameRef, LiteralRef, NamedNode, NamedNodeRef, NamedOrBlankNodeRef, QuadRef,
     TripleRef,
 };
-use rsa::pkcs8::DecodePublicKey;
-use rsa::{sha2::Digest, sha2::Sha256, Pkcs1v15Sign, RsaPublicKey};
+use rsa::{sha2::Digest, sha2::Sha256, Pkcs1v15Sign};
 use std::collections::HashSet;
 use std::fmt;
 
@@ -125,6 +125,7 @@ impl Nanopub {
     /// ```
     pub fn check(mut self) -> Result<Self, NpError> {
         let _ = self.is_valid()?;
+        let signature_algorithm = SignatureAlgorithm::from_declared(&self.info.algo)?;
         let mut msg: String = "".to_string();
         if self.info.trusty_hash.is_empty() {
             msg = format!("{msg}1 valid (not trusty)");
@@ -160,13 +161,9 @@ impl Nanopub {
             )?;
             // println!("NORMED QUADS CHECK\n{}", norm_quads);
 
-            // Load public key, and regenerate and check the signature hash
-            RsaPublicKey::from_public_key_der(
+            signature_algorithm.verify(
                 &engine::general_purpose::STANDARD.decode(&self.info.public_key)?,
-            )?
-            .verify(
-                Pkcs1v15Sign::new::<Sha256>(),
-                &Sha256::digest(norm_quads.as_bytes()),
+                norm_quads.as_bytes(),
                 &engine::general_purpose::STANDARD.decode(self.info.signature.as_bytes())?,
             )?;
             msg = format!("{msg} with signature");
