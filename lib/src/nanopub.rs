@@ -517,8 +517,34 @@ impl Nanopub {
         })
     }
 
+    /// Return an error if two of the head, assertion, provenance and pubinfo graphs have the same URI.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error naming the first two graphs found sharing a URI.
+    fn check_graphs_distinct(&self) -> Result<(), NpError> {
+        let graphs = [
+            ("head", &self.info.head),
+            ("assertion", &self.info.assertion),
+            ("provenance", &self.info.prov),
+            ("pubinfo", &self.info.pubinfo),
+        ];
+        for (index, (name, graph)) in graphs.iter().enumerate() {
+            if let Some((previous_name, _)) = graphs[..index]
+                .iter()
+                .find(|(_, previous_graph)| previous_graph == graph)
+            {
+                return Err(NpError(format!(
+                    "Invalid Nanopub: the {previous_name} and {name} graphs must have distinct URIs, but both are {graph}."
+                )));
+            }
+        }
+        Ok(())
+    }
+
     /// Check if Nanopub is valid: minimal required triples in assertion, prov, pubinfo graphs
     pub fn is_valid(&self) -> Result<bool, NpError> {
+        self.check_graphs_distinct()?;
         let prov_node = self.info.prov.as_ref();
         let pubinfo_node = self.info.pubinfo.as_ref();
         if self
