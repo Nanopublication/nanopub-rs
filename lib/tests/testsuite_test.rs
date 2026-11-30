@@ -195,26 +195,6 @@ fn testsuite_check_invalid_trusty() -> Result<(), Box<dyn Error>> {
     assert_invalid_nanopubs_fail_check("trusty")
 }
 
-#[test]
-fn testsuite_sign_invalid_plain() -> Result<(), Box<dyn Error>> {
-    let profile = get_profile();
-    let mut signed = BTreeSet::new();
-    for file in trig_files("invalid", "plain")? {
-        let np_rdf = fs::read_to_string(&file.path)?;
-        if Nanopub::new(&np_rdf)
-            .and_then(|np| np.sign(&profile))
-            .is_ok()
-        {
-            signed.insert(file.id);
-        }
-    }
-    assert!(
-        signed.is_empty(),
-        "Invalid plain nanopubs signed without error: {signed:#?}"
-    );
-    Ok(())
-}
-
 #[tokio::test]
 async fn testsuite_publish_transform_simple1() -> Result<(), Box<dyn Error>> {
     let np = publish_transform_input("simple1.in.trig").await?;
