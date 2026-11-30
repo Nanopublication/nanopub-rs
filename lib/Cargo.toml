@@ -18,7 +18,7 @@ categories.workspace = true
 all-features = true
 
 [dependencies]
-base64 = "0.22"
+base64 = "0.23"
 oxrdf = { version = "0.3", features = ["serde"] }
 oxttl = "0.2"
 oxjsonld = "0.2"
