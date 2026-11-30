@@ -4,17 +4,6 @@ import pytest
 from nanopub_sign import Nanopub
 from nanopub_testsuite_connector import NanopubTestSuite, TestSuiteEntry
 
-INVALID_NANOPUBS_ACCEPTED_BY_CHECK = {
-    "plain/assertion_graph_uri_not_matching.trig",
-    "plain/graphs_uris_equal.trig",
-    "plain/illtyped_datatypes_in_assertion.trig",
-    "plain/provenance_graph_uri_not_matching.trig",
-    "plain/pubinfo_graph_uri_not_matching.trig",
-    "trusty/trusty2.trig",
-}
-
-UNSUPPORTED_SIGNATURE_ALGORITHMS = {"signed/simple1-signed-dsa.1024.trig"}
-
 
 def entry_id(entry: TestSuiteEntry) -> str:
     """Return the identifier of a test suite entry.
@@ -68,31 +57,10 @@ def is_accepted_by_check(entry: TestSuiteEntry) -> bool:
     return True
 
 
-def as_param(entry: TestSuiteEntry, expected_failures: set[str], reason: str) -> pytest.param:
-    """Wrap a test suite entry as a pytest parameter, marking known failures as strict expected failures.
-
-    Args:
-        entry: The test suite entry.
-        expected_failures: Identifiers of the entries known to fail.
-        reason: Why the known failures fail.
-
-    Returns:
-        The pytest parameter for the entry.
-    """
-    marks = pytest.mark.xfail(strict=True, reason=reason) if entry_id(entry) in expected_failures else ()
-    return pytest.param(entry, id=entry_id(entry), marks=marks)
-
-
 testsuite = NanopubTestSuite.get_latest()
 
 
-@pytest.mark.parametrize(
-    "entry",
-    [
-        as_param(entry, UNSUPPORTED_SIGNATURE_ALGORITHMS, "Signature algorithm not supported")
-        for entry in trig_entries(testsuite.get_valid())
-    ],
-)
+@pytest.mark.parametrize("entry", trig_entries(testsuite.get_valid()), ids=entry_id)
 def test_valid_nanopub_passes_check(entry: TestSuiteEntry) -> None:
     """Check that a valid nanopub of the test suite passes the check.
 
@@ -102,13 +70,7 @@ def test_valid_nanopub_passes_check(entry: TestSuiteEntry) -> None:
     Nanopub(read_nanopub(entry)).check()
 
 
-@pytest.mark.parametrize(
-    "entry",
-    [
-        as_param(entry, INVALID_NANOPUBS_ACCEPTED_BY_CHECK, "Invalid nanopub not rejected yet")
-        for entry in trig_entries(testsuite.get_invalid())
-    ],
-)
+@pytest.mark.parametrize("entry", trig_entries(testsuite.get_invalid()), ids=entry_id)
 def test_invalid_nanopub_fails_check(entry: TestSuiteEntry) -> None:
     """Check that an invalid nanopub of the test suite is rejected when parsed or checked.
 

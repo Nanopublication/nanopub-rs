@@ -9,22 +9,6 @@ use std::{
     path::PathBuf,
 };
 
-/// Invalid nanopubs of the test suite that the library currently fails to reject, as `<subfolder>/<file>`.
-const INVALID_NANOPUBS_ACCEPTED_BY_CHECK: [&str; 6] = [
-    "plain/assertion_graph_uri_not_matching.trig",
-    "plain/graphs_uris_equal.trig",
-    "plain/illtyped_datatypes_in_assertion.trig",
-    "plain/provenance_graph_uri_not_matching.trig",
-    "plain/pubinfo_graph_uri_not_matching.trig",
-    "trusty/trusty2.trig",
-];
-
-/// Valid nanopubs of the test suite signed with an algorithm the library does not support.
-const UNSUPPORTED_SIGNATURE_ALGORITHMS: [&str; 1] = ["signed/simple1-signed-dsa.1024.trig"];
-
-/// Invalid plain nanopubs that become valid once signed, since signing adds the missing publication info.
-const MADE_VALID_BY_SIGNING: [&str; 2] = ["plain/emptyinfo.trig", "plain/noinfolink.trig"];
-
 /// A TriG file of the test suite.
 struct TestSuiteFile {
     /// Identifier of the file, as `<subfolder>/<file>`.
@@ -95,7 +79,7 @@ fn is_accepted_by_check(file: &TestSuiteFile) -> Result<bool, Box<dyn Error>> {
     Ok(Nanopub::new(&np_rdf).and_then(|np| np.check()).is_ok())
 }
 
-/// Assert that every valid nanopub of a subfolder passes the check, except those using unsupported algorithms.
+/// Assert that every valid nanopub of a subfolder passes the check.
 ///
 /// # Arguments
 ///
@@ -107,9 +91,7 @@ fn is_accepted_by_check(file: &TestSuiteFile) -> Result<bool, Box<dyn Error>> {
 fn assert_valid_nanopubs_pass_check(subfolder: &str) -> Result<(), Box<dyn Error>> {
     let mut rejected = BTreeSet::new();
     for file in trig_files("valid", subfolder)? {
-        if !UNSUPPORTED_SIGNATURE_ALGORITHMS.contains(&file.id.as_str())
-            && !is_accepted_by_check(&file)?
-        {
+        if !is_accepted_by_check(&file)? {
             rejected.insert(file.id);
         }
     }
@@ -120,7 +102,7 @@ fn assert_valid_nanopubs_pass_check(subfolder: &str) -> Result<(), Box<dyn Error
     Ok(())
 }
 
-/// Assert that the invalid nanopubs of a subfolder accepted by the check are exactly the known ones.
+/// Assert that every invalid nanopub of a subfolder fails the check.
 ///
 /// # Arguments
 ///
@@ -136,14 +118,9 @@ fn assert_invalid_nanopubs_fail_check(subfolder: &str) -> Result<(), Box<dyn Err
             accepted.insert(file.id);
         }
     }
-    let known_accepted: BTreeSet<String> = INVALID_NANOPUBS_ACCEPTED_BY_CHECK
-        .iter()
-        .filter(|id| id.starts_with(&format!("{subfolder}/")))
-        .map(|id| id.to_string())
-        .collect();
-    assert_eq!(
-        accepted, known_accepted,
-        "Invalid nanopubs accepted by check differ from the known ones: update INVALID_NANOPUBS_ACCEPTED_BY_CHECK"
+    assert!(
+        accepted.is_empty(),
+        "Invalid nanopubs accepted by check: {accepted:#?}"
     );
     Ok(())
 }
@@ -223,10 +200,6 @@ fn testsuite_sign_invalid_plain() -> Result<(), Box<dyn Error>> {
     let profile = get_profile();
     let mut signed = BTreeSet::new();
     for file in trig_files("invalid", "plain")? {
-        let id = file.id.as_str();
-        if MADE_VALID_BY_SIGNING.contains(&id) || INVALID_NANOPUBS_ACCEPTED_BY_CHECK.contains(&id) {
-            continue;
-        }
         let np_rdf = fs::read_to_string(&file.path)?;
         if Nanopub::new(&np_rdf)
             .and_then(|np| np.sign(&profile))
