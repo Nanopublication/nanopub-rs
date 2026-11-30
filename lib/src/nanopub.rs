@@ -580,8 +580,33 @@ impl Nanopub {
                 format!("Invalid Nanopub: it should have 4 graphs (head, assertion, provenance, pubinfo), but the given nanopub has {} graphs.", graph_names.len())
             ));
         }
+        self.check_graphs_in_namespace()?;
         self.check_typed_literals()?;
         Ok(true)
+    }
+
+    /// Return an error if the URI of the head, assertion, provenance or pubinfo graph is outside the nanopub namespace.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error naming the first graph whose URI does not start with the nanopub namespace.
+    fn check_graphs_in_namespace(&self) -> Result<(), NpError> {
+        let namespace = self.info.ns.as_str();
+        let graphs = [
+            &self.info.head,
+            &self.info.assertion,
+            &self.info.prov,
+            &self.info.pubinfo,
+        ];
+        match graphs
+            .into_iter()
+            .find(|graph| !graph.as_str().starts_with(namespace))
+        {
+            Some(graph) => Err(NpError(format!(
+                "Invalid Nanopub: the graph URI {graph} does not start with the nanopub namespace {namespace}."
+            ))),
+            None => Ok(()),
+        }
     }
 
     /// Return an error if a literal of the nanopub is not a valid value of its datatype.
