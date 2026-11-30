@@ -37,7 +37,7 @@ dev = [
     # Linux specific dependency:
     # "maturin[patchelf]",
     "pytest >=8.3.4",
-    "nanopub-testsuite-connector >=1.0.0; python_version >= '3.10'",
+    "nanopub-testsuite-connector >=1.0.1; python_version >= '3.10'",
     "mktestdocs",
     "pre-commit",
 ]

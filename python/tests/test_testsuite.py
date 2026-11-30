@@ -29,18 +29,6 @@ def trig_entries(entries: list[TestSuiteEntry]) -> list[TestSuiteEntry]:
     return sorted((entry for entry in entries if entry.name.endswith(".trig")), key=entry_id)
 
 
-def read_nanopub(entry: TestSuiteEntry) -> str:
-    """Read a test suite entry as-is, since newline translation would alter signed content containing carriage returns.
-
-    Args:
-        entry: The test suite entry.
-
-    Returns:
-        The exact content of the entry.
-    """
-    return entry.read_bytes().decode("utf-8")
-
-
 def is_accepted_by_check(entry: TestSuiteEntry) -> bool:
     """Check whether a test suite entry is parsed and passes the check.
 
@@ -51,7 +39,7 @@ def is_accepted_by_check(entry: TestSuiteEntry) -> bool:
         ``True`` if the nanopub is accepted, ``False`` if parsing or checking fails.
     """
     try:
-        Nanopub(read_nanopub(entry)).check()
+        Nanopub(entry.read_text()).check()
     except Exception:
         return False
     return True
@@ -67,7 +55,7 @@ def test_valid_nanopub_passes_check(entry: TestSuiteEntry) -> None:
     Args:
         entry: The valid test suite entry.
     """
-    Nanopub(read_nanopub(entry)).check()
+    Nanopub(entry.read_text()).check()
 
 
 @pytest.mark.parametrize("entry", trig_entries(testsuite.get_invalid()), ids=entry_id)
