@@ -290,6 +290,34 @@ fn simple_nanopub_replacing(original: &str, replacement: &str) -> Result<String,
 }
 
 #[test]
+fn check_rejects_nanopub_whose_graphs_share_a_uri() -> Result<(), Box<dyn Error>> {
+    let np_rdf = fs::read_to_string(testsuite_root().join("invalid/plain/graphs_uris_equal.trig"))?;
+    let error = Nanopub::new(np_rdf.as_str())?.check().unwrap_err();
+    assert!(
+        error
+            .0
+            .contains("the head and assertion graphs must have distinct URIs"),
+        "Unexpected error: {error}"
+    );
+    Ok(())
+}
+
+#[test]
+fn check_rejects_assertion_and_provenance_sharing_a_uri() -> Result<(), Box<dyn Error>> {
+    let np_rdf = simple_nanopub_replacing(
+        "np:hasProvenance :provenance",
+        "np:hasProvenance :assertion",
+    )?
+    .replace(":provenance {", ":assertion {");
+    let error = Nanopub::new(np_rdf.as_str())?.check().unwrap_err();
+    assert!(
+        error.0.contains("the assertion and provenance graphs must have distinct URIs, but both are <http://purl.org/nanopub/temp/mynanopub#assertion>"),
+        "Unexpected error: {error}"
+    );
+    Ok(())
+}
+
+#[test]
 fn check_rejects_ill_typed_literal() -> Result<(), Box<dyn Error>> {
     let np_rdf = simple_nanopub_replacing(
         "ex:mosquito ex:transmits ex:malaria .",

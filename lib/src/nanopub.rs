@@ -1,4 +1,7 @@
-use crate::constants::{BOLD, END, NP_TEMP_URI, TEST_SERVER};
+use crate::constants::{
+    ASSERTION_SUFFIX, BOLD, END, HEAD_SUFFIX, NP_TEMP_URI, PROVENANCE_SUFFIX, PUBINFO_SUFFIX,
+    TEST_SERVER,
+};
 use crate::error::NpError;
 use crate::extract::{extract_np_info, NpInfo};
 use crate::literal::find_ill_typed_literal;
@@ -471,8 +474,8 @@ impl Nanopub {
         let mut dataset = create_base_dataset()?;
         let np_ns = Namespace(NP_TEMP_URI.to_string());
         let key_declaration_iri = np_ns.get("keyDeclaration");
-        let assertion_iri = np_ns.get("assertion");
-        let prov_iri = np_ns.get("provenance");
+        let assertion_iri = np_ns.get(ASSERTION_SUFFIX);
+        let prov_iri = np_ns.get(PROVENANCE_SUFFIX);
         let key_declaration_node = key_declaration_iri.as_ref();
         let orcid_node = NamedNodeRef::new_unchecked(orcid);
         let assertion_node = assertion_iri.as_ref();
@@ -517,8 +520,34 @@ impl Nanopub {
         })
     }
 
+    /// Return an error if two of the head, assertion, provenance and pubinfo graphs have the same URI.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error naming the first two graphs found sharing a URI.
+    fn check_graphs_distinct(&self) -> Result<(), NpError> {
+        let graphs = [
+            ("head", &self.info.head),
+            ("assertion", &self.info.assertion),
+            ("provenance", &self.info.prov),
+            ("pubinfo", &self.info.pubinfo),
+        ];
+        for (index, (name, graph)) in graphs.iter().enumerate() {
+            if let Some((previous_name, _)) = graphs[..index]
+                .iter()
+                .find(|(_, previous_graph)| previous_graph == graph)
+            {
+                return Err(NpError(format!(
+                    "Invalid Nanopub: the {previous_name} and {name} graphs must have distinct URIs, but both are {graph}."
+                )));
+            }
+        }
+        Ok(())
+    }
+
     /// Check if Nanopub is valid: minimal required triples in assertion, prov, pubinfo graphs
     pub fn is_valid(&self) -> Result<bool, NpError> {
+        self.check_graphs_distinct()?;
         let prov_node = self.info.prov.as_ref();
         let pubinfo_node = self.info.pubinfo.as_ref();
         if self
@@ -660,10 +689,10 @@ impl Nanopub {
 pub fn create_base_dataset() -> Result<Dataset, NpError> {
     let mut dataset = Dataset::new();
     let np_ns = Namespace(NP_TEMP_URI.to_string());
-    let assertion_iri = np_ns.get("assertion");
-    let prov_iri = np_ns.get("provenance");
-    let pubinfo_iri = np_ns.get("pubinfo");
-    let head_iri = np_ns.get("Head");
+    let assertion_iri = np_ns.get(ASSERTION_SUFFIX);
+    let prov_iri = np_ns.get(PROVENANCE_SUFFIX);
+    let pubinfo_iri = np_ns.get(PUBINFO_SUFFIX);
+    let head_iri = np_ns.get(HEAD_SUFFIX);
     let np_node = NamedNodeRef::new_unchecked(NP_TEMP_URI);
     let assertion_node = assertion_iri.as_ref();
     let head_graph = GraphNameRef::from(head_iri.as_ref());

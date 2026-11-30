@@ -12,6 +12,18 @@ pub const TEST_SERVER: &str = "https://test.registry.knowledgepixels.com/";
 
 pub const NP_PREF_NS: &str = "https://w3id.org/np/";
 pub const NP_TEMP_URI: &str = "http://purl.org/nanopub/temp/";
+
+/// The local name of a nanopublication's head graph, below its own URI.
+pub const HEAD_SUFFIX: &str = "Head";
+
+/// The local name of a nanopublication's assertion graph, below its own URI.
+pub const ASSERTION_SUFFIX: &str = "assertion";
+
+/// The local name of a nanopublication's provenance graph, below its own URI.
+pub const PROVENANCE_SUFFIX: &str = "provenance";
+
+/// The local name of a nanopublication's publication info graph, below its own URI.
+pub const PUBINFO_SUFFIX: &str = "pubinfo";
 // pub const NP_TEMP_URI: &str = "http://purl.org/nanopub/temp/mynanopub#";
 
 pub const DEFAULT_NP_PROFILE: &str = "~/.nanopub/profile.yml";
