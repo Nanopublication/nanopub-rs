@@ -159,7 +159,7 @@ fn check_nanopub_test_blank() -> Result<(), Box<dyn Error>> {
 fn test_get_np_server() -> Result<(), Box<dyn Error>> {
     let _np_server = get_np_server(true);
     let np_server = get_np_server(false);
-    assert_eq!(np_server, "https://registry.np.trustyuri.net/");
+    assert_eq!(np_server, "https://registry.nanodash.net/");
     Ok(())
 }
 
