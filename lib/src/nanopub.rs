@@ -1,6 +1,7 @@
 use crate::constants::{BOLD, END, NP_TEMP_URI, TEST_SERVER};
 use crate::error::NpError;
 use crate::extract::{extract_np_info, NpInfo};
+use crate::literal::find_ill_typed_literal;
 use crate::network::{fetch_np, publish_np};
 use crate::profile::NpProfile;
 use crate::sign::{make_trusty, normalize_dataset, replace_bnodes, replace_ns_in_quads};
@@ -203,6 +204,7 @@ impl Nanopub {
     /// let np = Nanopub::new(&np_rdf).unwrap().sign(&profile);
     /// ```
     pub fn sign(mut self, profile: &NpProfile) -> Result<Self, NpError> {
+        self.ensure_well_typed_literals()?;
         // openssl_probe::init_ssl_cert_env_vars();
         // unsafe {
         //     openssl_probe::init_openssl_env_vars();
@@ -355,6 +357,7 @@ impl Nanopub {
             )));
         } else {
             // If no profile provided, but the nanopub is already signed, we verify it, then publish it
+            self.ensure_well_typed_literals()?;
             self.check()?
         };
         // Use test server if server_url not provided
@@ -577,7 +580,44 @@ impl Nanopub {
                 format!("Invalid Nanopub: it should have 4 graphs (head, assertion, provenance, pubinfo), but the given nanopub has {} graphs.", graph_names.len())
             ));
         }
+        self.check_typed_literals()?;
         Ok(true)
+    }
+
+    /// Return an error if a literal of the nanopub is not a valid value of its datatype.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error naming the first ill-typed literal found.
+    fn ensure_well_typed_literals(&self) -> Result<(), NpError> {
+        match find_ill_typed_literal(&self.dataset) {
+            Some(literal) => Err(NpError(format!(
+                "Invalid Nanopub: the literal {literal} is not a valid value of its datatype."
+            ))),
+            None => Ok(()),
+        }
+    }
+
+    /// Validate the typed literals according to the state of the nanopub.
+    ///
+    /// A plain nanopub can still be corrected before being signed, so an ill-typed literal makes it invalid.
+    /// A signed or trusty nanopub is immutable and may already be published, so it has to stay verifiable:
+    /// its ill-typed literals are only reported as a warning.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the nanopub is neither signed nor trusty and contains an ill-typed literal.
+    fn check_typed_literals(&self) -> Result<(), NpError> {
+        if self.info.signature.is_empty() && self.info.trusty_hash.is_empty() {
+            return self.ensure_well_typed_literals();
+        }
+        if let Some(literal) = find_ill_typed_literal(&self.dataset) {
+            eprintln!(
+                "⚠️  Ill-typed literal {literal} in {}: the lexical form of a literal must be valid for its datatype, this nanopub may be missing from strict RDF stores",
+                self.info.uri
+            );
+        }
+        Ok(())
     }
 
     /// Returns the RDF of the nanopub

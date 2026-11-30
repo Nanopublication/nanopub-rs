@@ -1010,6 +1010,7 @@ dependencies = [
  "getrandom 0.3.4",
  "oxjsonld",
  "oxrdf",
+ "oxsdatatypes",
  "oxttl",
  "regex",
  "reqwest",
@@ -1227,6 +1228,15 @@ dependencies = [
  "oxiri",
  "rand 0.9.2",
  "serde",
+ "thiserror 2.0.18",
+]
+
+[[package]]
+name = "oxsdatatypes"
+version = "0.2.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "034779b2d182d5069cd28b1f921ba334cad708ab1340db9776312464b6874b78"
+dependencies = [
  "thiserror 2.0.18",
 ]
 

@@ -12,6 +12,7 @@
 pub mod constants;
 pub mod error;
 pub mod extract;
+mod literal;
 pub mod nanopub;
 pub mod network;
 pub mod profile;
