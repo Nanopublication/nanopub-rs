@@ -1,3 +1,6 @@
+mod common;
+
+use common::testsuite_root;
 use nanopub::{
     constants::TEST_SERVER, extract::extract_np_info, get_np_server, nanopub::create_base_dataset,
     network::publish_np, profile::gen_keys, sign::normalize_dataset, utils::parse_rdf, Nanopub,
@@ -34,7 +37,7 @@ async fn publish_nanopub_simple_rsa() -> Result<(), Box<dyn Error>> {
 
 #[tokio::test]
 async fn publish_proteinatlas() -> Result<(), Box<dyn Error>> {
-    let np_rdf = fs::read_to_string("tests/testsuite/valid/plain/proteinatlas-16-1.trig")?;
+    let np_rdf = fs::read_to_string(testsuite_root().join("valid/plain/proteinatlas-16-1.trig"))?;
     // let np_rdf = fs::read_to_string("./tests/resources/nanopub_test_blank.trig")?;
     let profile = ProfileBuilder::new(get_test_key()).build()?;
 

@@ -22,7 +22,7 @@
   "scripts": {
     "fmt": "prettier \"**/*.{ts,tsx,js,cjs,json,md,html}\" --ignore-path .gitignore --write",
     "old-test": "wasm-pack build --debug --target nodejs && mocha",
-    "jest" : "jest --verbose false",
+    "jest": "jest --verbose false",
     "test": "npm run build && jest",
     "build": "rm -rf pkg pkg-web pkg-node pkg-bundler && wasm-pack build --release --target web --out-name web && mv pkg pkg-web && wasm-pack build --release --target bundler --out-name bundler && mv pkg pkg-bundler && wasm-pack build --release --target nodejs --out-name node && mv pkg pkg-node && node build_package.js && rm -r pkg-web pkg-node pkg-bundler",
     "start": "http-server ./",
@@ -36,6 +36,7 @@
   },
   "devDependencies": {
     "@jest/globals": "^29.7.0",
+    "@nanopub/nanopub-testsuite-connector-js": "^1.0.0",
     "http-server": "^14.1.1",
     "jest": "^29.7.0",
     "prettier": "^3.1.0",
