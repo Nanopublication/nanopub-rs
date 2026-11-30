@@ -49,6 +49,8 @@ features = ["default-tls"]
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["macros"] }
+flate2 = "1"
+tar = "0.4"
 
 
 # # The sophia JSON-LD parser uses futures::block_on which created conflict when running in tokio runtime

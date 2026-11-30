@@ -1,180 +1,210 @@
-use nanopub::{Nanopub, NpProfile, ProfileBuilder};
-use std::{error::Error, fs, path::Path};
+mod common;
 
+use common::testsuite_root;
+use nanopub::{Nanopub, NpProfile, ProfileBuilder};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    error::Error,
+    fs,
+    path::PathBuf,
+};
+
+/// A TriG file of the test suite.
+struct TestSuiteFile {
+    /// Identifier of the file, as `<subfolder>/<file>`.
+    id: String,
+    /// Absolute path of the file.
+    path: PathBuf,
+}
+
+/// Load the test profile used to sign and publish nanopubs.
+///
+/// # Returns
+///
+/// A profile without ORCID, signing with the test RSA key.
+///
+/// # Panics
+///
+/// Panics if the profile file cannot be loaded.
 fn get_profile() -> NpProfile {
     ProfileBuilder::from_file("tests/resources/profile_no_orcid.yml").unwrap()
 }
 
-#[tokio::test]
-async fn testsuite_publish_valid_plain() -> Result<(), Box<dyn Error>> {
-    let path = Path::new("tests/testsuite/valid/plain");
-    // Iterate over files
-    for entry in fs::read_dir(path)? {
-        let file = entry?;
-        let filename = format!("{:?}", file.file_name());
-        if filename.ends_with("trig\"") {
-            println!("\n☑️  Testing file publish: {filename}");
-            let np_rdf = fs::read_to_string(file.path())?;
-            let np = Nanopub::new(&np_rdf)?
-                .publish(Some(&get_profile()), None)
-                .await?;
-            assert!(np.info.published.is_some());
+/// List the TriG files of a test suite category and subfolder, sorted by name.
+///
+/// # Arguments
+///
+/// * `category` - Either `valid` or `invalid`.
+/// * `subfolder` - One of `plain`, `signed` or `trusty`.
+///
+/// # Returns
+///
+/// The TriG files of the subfolder.
+///
+/// # Errors
+///
+/// Returns an error if the subfolder cannot be read.
+fn trig_files(category: &str, subfolder: &str) -> Result<Vec<TestSuiteFile>, Box<dyn Error>> {
+    let mut files = Vec::new();
+    for entry in fs::read_dir(testsuite_root().join(category).join(subfolder))? {
+        let path = entry?.path();
+        if path
+            .extension()
+            .is_some_and(|extension| extension == "trig")
+        {
+            let file_name = path.file_name().unwrap_or_default().to_string_lossy();
+            let id = format!("{subfolder}/{file_name}");
+            files.push(TestSuiteFile { id, path });
         }
     }
+    files.sort_by(|a, b| a.id.cmp(&b.id));
+    Ok(files)
+}
+
+/// Check whether a nanopub file is parsed and passes the library check.
+///
+/// # Arguments
+///
+/// * `file` - The test suite file to check.
+///
+/// # Returns
+///
+/// `true` if the nanopub is accepted, `false` if parsing or checking fails.
+///
+/// # Errors
+///
+/// Returns an error if the file cannot be read.
+fn is_accepted_by_check(file: &TestSuiteFile) -> Result<bool, Box<dyn Error>> {
+    let np_rdf = fs::read_to_string(&file.path)?;
+    Ok(Nanopub::new(&np_rdf).and_then(|np| np.check()).is_ok())
+}
+
+/// Assert that every valid nanopub of a subfolder passes the check.
+///
+/// # Arguments
+///
+/// * `subfolder` - One of `plain`, `signed` or `trusty`.
+///
+/// # Errors
+///
+/// Returns an error if the test suite files cannot be read.
+fn assert_valid_nanopubs_pass_check(subfolder: &str) -> Result<(), Box<dyn Error>> {
+    let mut rejected = BTreeSet::new();
+    for file in trig_files("valid", subfolder)? {
+        if !is_accepted_by_check(&file)? {
+            rejected.insert(file.id);
+        }
+    }
+    assert!(
+        rejected.is_empty(),
+        "Valid nanopubs rejected by check: {rejected:#?}"
+    );
     Ok(())
+}
+
+/// Assert that every invalid nanopub of a subfolder fails the check.
+///
+/// # Arguments
+///
+/// * `subfolder` - One of `plain`, `signed` or `trusty`.
+///
+/// # Errors
+///
+/// Returns an error if the test suite files cannot be read.
+fn assert_invalid_nanopubs_fail_check(subfolder: &str) -> Result<(), Box<dyn Error>> {
+    let mut accepted = BTreeSet::new();
+    for file in trig_files("invalid", subfolder)? {
+        if is_accepted_by_check(&file)? {
+            accepted.insert(file.id);
+        }
+    }
+    assert!(
+        accepted.is_empty(),
+        "Invalid nanopubs accepted by check: {accepted:#?}"
+    );
+    Ok(())
+}
+
+/// Sign and publish a transform input of the test suite to the test server.
+///
+/// # Arguments
+///
+/// * `file_name` - The name of the input file in `transform/plain`.
+///
+/// # Returns
+///
+/// The published nanopub.
+///
+/// # Errors
+///
+/// Returns an error if the file cannot be read, or the nanopub cannot be signed or published.
+async fn publish_transform_input(file_name: &str) -> Result<Nanopub, Box<dyn Error>> {
+    let np_rdf = fs::read_to_string(testsuite_root().join("transform/plain").join(file_name))?;
+    Ok(Nanopub::new(&np_rdf)?
+        .publish(Some(&get_profile()), None)
+        .await?)
+}
+
+#[test]
+fn testsuite_sign_and_check_valid_plain() -> Result<(), Box<dyn Error>> {
+    let profile = get_profile();
+    let mut failures = BTreeMap::new();
+    for file in trig_files("valid", "plain")? {
+        let np_rdf = fs::read_to_string(&file.path)?;
+        let signed_and_checked = Nanopub::new(&np_rdf)
+            .and_then(|np| np.sign(&profile))
+            .and_then(|np| np.check());
+        if let Err(e) = signed_and_checked {
+            failures.insert(file.id, e.to_string());
+        }
+    }
+    assert!(
+        failures.is_empty(),
+        "Valid plain nanopubs failing to sign and check: {failures:#?}"
+    );
+    Ok(())
+}
+
+#[test]
+fn testsuite_check_valid_plain() -> Result<(), Box<dyn Error>> {
+    assert_valid_nanopubs_pass_check("plain")
 }
 
 #[test]
 fn testsuite_check_valid_signed() -> Result<(), Box<dyn Error>> {
-    let path = Path::new("tests/testsuite/valid/signed");
-    // Iterate over files
-    for (index, entry) in fs::read_dir(path)?.enumerate() {
-        let file = entry?;
-        let filename = format!("{:?}", file.file_name());
-        if !filename.ends_with("xml\"") && !filename.contains("simple1-signed-dsa") {
-            println!("\n☑️  [{index}] Testing file check: {filename}");
-            let np_rdf = fs::read_to_string(file.path())?;
-            let _np = Nanopub::new(&np_rdf)?.check().expect("Failed check");
-        }
-    }
-    Ok(())
+    assert_valid_nanopubs_pass_check("signed")
 }
 
 #[test]
 fn testsuite_check_valid_trusty() -> Result<(), Box<dyn Error>> {
-    let path = Path::new("tests/testsuite/valid/trusty");
-    // Iterate over files
-    for (index, entry) in fs::read_dir(path)?.enumerate() {
-        let file = entry?;
-        let filename = format!("{:?}", file.file_name());
-        if !filename.ends_with("xml\"") && !filename.contains("simple1-signed-dsa") {
-            println!("\n☑️  [{index}] Testing file check: {filename}");
-            let np_rdf = fs::read_to_string(file.path())?;
-            let _np = Nanopub::new(&np_rdf)?.check().expect("Failed check");
-        }
-    }
-    Ok(())
-}
-
-#[test]
-fn testsuite_check_invalid_signed() -> Result<(), Box<dyn Error>> {
-    let path = Path::new("tests/testsuite/invalid/signed");
-    // Iterate over files
-    for (index, entry) in fs::read_dir(path)?.enumerate() {
-        let file = entry?;
-        let filename = format!("{:?}", file.file_name());
-        if !filename.ends_with("xml\"") && !filename.contains("simple1-signed-dsa") {
-            println!("\n☑️  [{index}] Testing file check: {filename}");
-            let np_rdf = fs::read_to_string(file.path())?;
-            let np = Nanopub::new(&np_rdf)?.check();
-            assert!(
-                np.is_err(),
-                "The np check should have failed for file: {filename}"
-            );
-        }
-    }
-    Ok(())
-}
-
-#[test]
-fn testsuite_check_invalid_trusty() -> Result<(), Box<dyn Error>> {
-    let path = Path::new("tests/testsuite/invalid/trusty");
-    // Iterate over files
-    for (index, entry) in fs::read_dir(path)?.enumerate() {
-        let file = entry?;
-        let filename = format!("{:?}", file.file_name());
-        if !filename.ends_with("xml\"") && !filename.contains("simple1-signed-dsa") {
-            println!("\n☑️  [{index}] Testing file check: {filename}");
-            let np_rdf = fs::read_to_string(file.path())?;
-            let np = Nanopub::new(&np_rdf)?.check();
-            assert!(np.is_err(), "The np check should have failed");
-        }
-    }
-    Ok(())
+    assert_valid_nanopubs_pass_check("trusty")
 }
 
 #[test]
 fn testsuite_check_invalid_plain() -> Result<(), Box<dyn Error>> {
-    let path = Path::new("tests/testsuite/invalid/plain");
-    // Iterate over files
-    for (index, entry) in fs::read_dir(path)?.enumerate() {
-        let file = entry?;
-        let filename = format!("{:?}", file.file_name());
-        if !filename.ends_with("xml\"") && !filename.contains("valid") {
-            println!("\n☑️  [{index}] Testing file check: {filename}");
-            let np_rdf = fs::read_to_string(file.path())?;
-            let result = Nanopub::new(&np_rdf).and_then(|np| np.check());
-            assert!(
-                result.is_err(),
-                "The np check should have failed for file: {filename}"
-            );
-        }
-    }
-    Ok(())
+    assert_invalid_nanopubs_fail_check("plain")
 }
 
 #[test]
-fn testsuite_publish_invalid_plain() -> Result<(), Box<dyn Error>> {
-    let path = Path::new("tests/testsuite/invalid/plain");
-    // Iterate over files
-    for (index, entry) in fs::read_dir(path)?.enumerate() {
-        let file = entry?;
-        let filename = format!("{:?}", file.file_name());
-        if !filename.ends_with("xml\"") && !filename.contains("info") {
-            println!("\n☑️  [{index}] Testing file publish: {filename}");
-            let np_rdf = fs::read_to_string(file.path())?;
-            let result = Nanopub::new(&np_rdf).and_then(|np| {
-                tokio::runtime::Runtime::new()
-                    .unwrap()
-                    .block_on(np.publish(Some(&get_profile()), None))
-            });
-            assert!(
-                result.is_err(),
-                "The np check should have failed for file: {filename}"
-            );
-        }
-    }
+fn testsuite_check_invalid_signed() -> Result<(), Box<dyn Error>> {
+    assert_invalid_nanopubs_fail_check("signed")
+}
+
+#[test]
+fn testsuite_check_invalid_trusty() -> Result<(), Box<dyn Error>> {
+    assert_invalid_nanopubs_fail_check("trusty")
+}
+
+#[tokio::test]
+async fn testsuite_publish_transform_simple1() -> Result<(), Box<dyn Error>> {
+    let np = publish_transform_input("simple1.in.trig").await?;
+    assert!(np.info.published.is_some());
     Ok(())
 }
 
 #[tokio::test]
-async fn testsuite_publish_transform_signed_simple1() -> Result<(), Box<dyn Error>> {
-    let np_rdf = fs::read_to_string("./tests/testsuite/transform/signed/rsa-key1/simple1.in.trig")?;
-    let np = Nanopub::new(&np_rdf)?
-        .publish(Some(&get_profile()), None)
-        .await?;
-    println!("{}", np.rdf()?);
-    println!("{}", get_profile());
+async fn testsuite_publish_transform_aida1() -> Result<(), Box<dyn Error>> {
+    let np = publish_transform_input("aida1.in.trig").await?;
     assert!(np.info.published.is_some());
-    // assert_eq!(
-    //     np.info.trusty_hash,
-    //     "RALbDbWVnLmLqpNgOsI_AaYfLbEnlOfZy3CoRRLs9XqVk"
-    // );
-    // assert_eq!(np.info.signature, "9Z7zk22V1SgJ+jSw4WAkK3yJ7xuoEkIPJWSLEzx0b6OgHiqiioS0DMziQYCjQA8gBWu0zlJr64tj8Ip38fKynxriznwgVtcjBSKtjnLfZEZPZrtasLKxmtrobYbnyNPBi0Geq8oQpeg9Qg5MldhI7HoiEFTaOkmZJEt0TjrOUVc=");
-    Ok(())
-}
-
-// NOTE: this lib does not support adding a trusty URI to a nanopub without signing it
-// so we just check if publishing the given examples signed works
-#[tokio::test]
-async fn testsuite_publish_transform_trusty_aida() -> Result<(), Box<dyn Error>> {
-    let np_rdf = fs::read_to_string("./tests/testsuite/transform/trusty/aida1.in.trig")?;
-    let np = Nanopub::new(&np_rdf)?
-        .publish(Some(&get_profile()), None)
-        .await?;
-    // println!("{}", np);
-    assert!(np.info.published.is_some());
-    // assert_eq!(np.trusty_hash, "RAPpJU5UOB4pavfWyk7FE3WQiam5yBpmIlviAQWtBSC4M");
-    Ok(())
-}
-
-#[tokio::test]
-async fn testsuite_publish_transform_trusty_simple1() -> Result<(), Box<dyn Error>> {
-    let np_rdf = fs::read_to_string("./tests/testsuite/transform/trusty/simple1.in.trig")?;
-    let np = Nanopub::new(&np_rdf)?
-        .publish(Some(&get_profile()), None)
-        .await?;
-    assert!(np.info.published.is_some());
-    // assert_eq!(np.trusty_hash, "RAtAU6U_xKTH016Eoiu11SswQkBu1elB_3_BoDJWH3arA");
     Ok(())
 }

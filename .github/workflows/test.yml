@@ -24,7 +24,7 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
       - run: rustup update && cargo install cargo-tarpaulin
       - run: cargo build --all-features
-      - run: cargo test
+      - run: cargo test --no-fail-fast
         env:
           RUST_BACKTRACE: 1
 
@@ -66,7 +66,7 @@ jobs:
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
       - name: Generate code coverage
-        run: cargo tarpaulin -p nanopub --out xml --exclude-files lib/src/error.rs --verbose --timeout 120
+        run: cargo tarpaulin -p nanopub --no-fail-fast --out xml --exclude-files lib/src/error.rs --verbose --timeout 120
 
       - name: Upload to codecov.io
         uses: codecov/codecov-action@0fb7174895f61a3b6b78fc075e0cd60383518dac # v5.5.5
