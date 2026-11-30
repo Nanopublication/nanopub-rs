@@ -268,3 +268,93 @@ async fn publish_from_scratch() -> Result<(), Box<dyn Error>> {
     // assert!(res.is_err());
     Ok(())
 }
+
+/// Load the simple test nanopub with one piece of its RDF replaced.
+///
+/// # Arguments
+///
+/// * `original` - The RDF snippet to replace, which must occur in the nanopub.
+/// * `replacement` - The RDF snippet put in its place.
+///
+/// # Returns
+///
+/// The modified nanopub RDF.
+///
+/// # Errors
+///
+/// Returns an error if the test nanopub cannot be read.
+fn simple_nanopub_replacing(original: &str, replacement: &str) -> Result<String, Box<dyn Error>> {
+    let np_rdf = fs::read_to_string("./tests/resources/simple1-rsa.trig")?;
+    assert!(np_rdf.contains(original), "Snippet not found: {original}");
+    Ok(np_rdf.replace(original, replacement))
+}
+
+#[test]
+fn check_rejects_ill_typed_literal() -> Result<(), Box<dyn Error>> {
+    let np_rdf = simple_nanopub_replacing(
+        "ex:mosquito ex:transmits ex:malaria .",
+        "ex:mosquito ex:hasWingCount \"two\"^^xsd:integer .",
+    )?;
+    let error = Nanopub::new(np_rdf.as_str())?.check().unwrap_err();
+    assert!(
+        error
+            .0
+            .contains("\"two\"^^<http://www.w3.org/2001/XMLSchema#integer>"),
+        "Unexpected error: {error}"
+    );
+    Ok(())
+}
+
+#[test]
+fn sign_rejects_ill_typed_literal_in_pubinfo() -> Result<(), Box<dyn Error>> {
+    let np_rdf = simple_nanopub_replacing(
+        "\"2014-07-24T18:05:11+01:00\"^^xsd:dateTime",
+        "\"2014-02-30T18:05:11+01:00\"^^xsd:dateTime",
+    )?;
+    let profile = ProfileBuilder::new(get_test_key()).build()?;
+    let error = Nanopub::new(np_rdf.as_str())?.sign(&profile).unwrap_err();
+    assert!(error.0.contains("2014-02-30"), "Unexpected error: {error}");
+    Ok(())
+}
+
+#[test]
+fn check_accepts_well_typed_literals() -> Result<(), Box<dyn Error>> {
+    let np_rdf = simple_nanopub_replacing(
+        "ex:mosquito ex:transmits ex:malaria .",
+        "ex:mosquito ex:hasWingCount \"2\"^^xsd:integer ;
+            ex:hasEggCount \"123456789012345678901234567890\"^^xsd:integer ;
+            ex:isVector \"true\"^^xsd:boolean ;
+            ex:hasBodyLength \"3.5e-3\"^^xsd:double ;
+            ex:wasFirstDescribedOn \"1758-01-01\"^^xsd:date ;
+            ex:hasNickname \"two\"^^ex:customDatatype .",
+    )?;
+    Nanopub::new(np_rdf.as_str())?.check()?;
+    Ok(())
+}
+
+#[test]
+fn check_accepts_trusty_nanopub_with_ill_typed_literal() -> Result<(), Box<dyn Error>> {
+    let np_rdf = fs::read_to_string(testsuite_root().join("valid/trusty/fair-maturity-1.trig"))?;
+    assert!(np_rdf.contains("\"2019-02-26\"^^xsd:dateTime"));
+    Nanopub::new(np_rdf.as_str())?.check()?;
+    Ok(())
+}
+
+#[tokio::test]
+async fn publish_rejects_signed_nanopub_with_ill_typed_literal() -> Result<(), Box<dyn Error>> {
+    let profile = ProfileBuilder::new(get_test_key()).build()?;
+    let np_rdf = fs::read_to_string("./tests/resources/simple1-rsa.trig")?;
+    let signed_rdf = Nanopub::new(np_rdf.as_str())?.sign(&profile)?.rdf()?;
+    let created = "\"2014-07-24T18:05:11+01:00\"^^xsd:dateTime";
+    assert!(signed_rdf.contains(created), "Snippet not found: {created}");
+    let ill_typed_rdf = signed_rdf.replace(created, "\"2014-07-24\"^^xsd:dateTime");
+    let error = Nanopub::new(ill_typed_rdf.as_str())?
+        .publish(None, None)
+        .await
+        .unwrap_err();
+    assert!(
+        error.0.contains("\"2014-07-24\""),
+        "Unexpected error: {error}"
+    );
+    Ok(())
+}
