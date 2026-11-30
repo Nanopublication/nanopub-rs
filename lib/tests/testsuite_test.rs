@@ -2,7 +2,12 @@ mod common;
 
 use common::testsuite_root;
 use nanopub::{Nanopub, NpProfile, ProfileBuilder};
-use std::{collections::BTreeSet, error::Error, fs, path::PathBuf};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    error::Error,
+    fs,
+    path::PathBuf,
+};
 
 /// Invalid nanopubs of the test suite that the library currently fails to reject, as `<subfolder>/<file>`.
 const INVALID_NANOPUBS_ACCEPTED_BY_CHECK: [&str; 6] = [
@@ -17,8 +22,8 @@ const INVALID_NANOPUBS_ACCEPTED_BY_CHECK: [&str; 6] = [
 /// Valid nanopubs of the test suite signed with an algorithm the library does not support.
 const UNSUPPORTED_SIGNATURE_ALGORITHMS: [&str; 1] = ["signed/simple1-signed-dsa.1024.trig"];
 
-/// Invalid plain nanopubs that become valid once published, since publishing adds the missing publication info.
-const MADE_VALID_BY_PUBLISHING: [&str; 2] = ["plain/emptyinfo.trig", "plain/noinfolink.trig"];
+/// Invalid plain nanopubs that become valid once signed, since signing adds the missing publication info.
+const MADE_VALID_BY_SIGNING: [&str; 2] = ["plain/emptyinfo.trig", "plain/noinfolink.trig"];
 
 /// A TriG file of the test suite.
 struct TestSuiteFile {
@@ -163,16 +168,23 @@ async fn publish_transform_input(file_name: &str) -> Result<Nanopub, Box<dyn Err
         .await?)
 }
 
-#[tokio::test]
-async fn testsuite_publish_valid_plain() -> Result<(), Box<dyn Error>> {
+#[test]
+fn testsuite_sign_and_check_valid_plain() -> Result<(), Box<dyn Error>> {
+    let profile = get_profile();
+    let mut failures = BTreeMap::new();
     for file in trig_files("valid", "plain")? {
-        println!("\n☑️  Testing file publish: {}", file.id);
         let np_rdf = fs::read_to_string(&file.path)?;
-        let np = Nanopub::new(&np_rdf)?
-            .publish(Some(&get_profile()), None)
-            .await?;
-        assert!(np.info.published.is_some());
+        let signed_and_checked = Nanopub::new(&np_rdf)
+            .and_then(|np| np.sign(&profile))
+            .and_then(|np| np.check());
+        if let Err(e) = signed_and_checked {
+            failures.insert(file.id, e.to_string());
+        }
     }
+    assert!(
+        failures.is_empty(),
+        "Valid plain nanopubs failing to sign and check: {failures:#?}"
+    );
     Ok(())
 }
 
@@ -207,24 +219,26 @@ fn testsuite_check_invalid_trusty() -> Result<(), Box<dyn Error>> {
 }
 
 #[test]
-fn testsuite_publish_invalid_plain() -> Result<(), Box<dyn Error>> {
-    let runtime = tokio::runtime::Runtime::new()?;
+fn testsuite_sign_invalid_plain() -> Result<(), Box<dyn Error>> {
+    let profile = get_profile();
+    let mut signed = BTreeSet::new();
     for file in trig_files("invalid", "plain")? {
         let id = file.id.as_str();
-        if MADE_VALID_BY_PUBLISHING.contains(&id)
-            || INVALID_NANOPUBS_ACCEPTED_BY_CHECK.contains(&id)
-        {
+        if MADE_VALID_BY_SIGNING.contains(&id) || INVALID_NANOPUBS_ACCEPTED_BY_CHECK.contains(&id) {
             continue;
         }
-        println!("\n☑️  Testing file publish: {id}");
         let np_rdf = fs::read_to_string(&file.path)?;
-        let result = Nanopub::new(&np_rdf)
-            .and_then(|np| runtime.block_on(np.publish(Some(&get_profile()), None)));
-        assert!(
-            result.is_err(),
-            "The np publish should have failed for file: {id}"
-        );
+        if Nanopub::new(&np_rdf)
+            .and_then(|np| np.sign(&profile))
+            .is_ok()
+        {
+            signed.insert(file.id);
+        }
     }
+    assert!(
+        signed.is_empty(),
+        "Invalid plain nanopubs signed without error: {signed:#?}"
+    );
     Ok(())
 }
 
