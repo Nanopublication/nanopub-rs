@@ -129,15 +129,11 @@ jobs:
             target: i686
             python-architecture: x86
             interpreter: 3.10 3.11 3.12 3.13 3.14
-          # TODO: this fails somehow now while it was just working before
-          # But I guess we can just put the blame on incompentency of windows devs with complex stuff like arch
-          # Crazy how macOS devs managed to get aarch64 working years ago so consistently while windows devs are still struggling
-          # Error: warning LNK4272: library machine type 'x64' conflicts with target machine type 'ARM64'␍
-          # - os: windows
-          #   target: aarch64
-          #   interpreter: 3.11 3.12 3.13 3.14
-          #   runs-on: windows-11-arm
-          #   python-architecture: arm64
+          - os: windows
+            target: aarch64
+            interpreter: 3.11 3.12 3.13 3.14
+            runs-on: windows-11-arm
+            python-architecture: arm64
 
     runs-on: ${{ matrix.runs-on || format('{0}-latest', (matrix.os == 'linux' && 'ubuntu') || matrix.os) }}
     # runs-on: ${{ (matrix.os == 'linux' && 'ubuntu') || matrix.os }}-latest
@@ -157,6 +153,31 @@ jobs:
       # generate self-schema now, so we don't have to do so inside docker in maturin build
       # - run: python generate_self_schema.py
 
+      - name: Install arm64 interpreters for Windows aarch64
+        if: matrix.os == 'windows' && matrix.target == 'aarch64'
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        with:
+          python-version: |
+            3.11
+            3.12
+            3.13
+            3.14
+          architecture: arm64
+          update-environment: false
+
+      - name: Resolve arm64 interpreter paths for Windows aarch64
+        id: arm64-interpreters
+        if: matrix.os == 'windows' && matrix.target == 'aarch64'
+        shell: pwsh
+        run: |
+          $paths = "${{ matrix.interpreter }}".Split(' ') | ForEach-Object {
+            $found = Get-ChildItem "$env:RUNNER_TOOL_CACHE\Python\$_.*\arm64\python.exe" | Select-Object -Last 1
+            if (-not $found) { throw "No arm64 interpreter found for Python $_" }
+            $found.FullName
+          }
+          $paths | ForEach-Object { & $_ -c "import platform, sys; print(sys.version, platform.machine())" }
+          "list=$($paths -join ' ')" >> $env:GITHUB_OUTPUT
+
       - name: Build wheels
         uses: PyO3/maturin-action@e83996d129638aa358a18fbd1dfb82f0b0fb5d3b # v1.51.0
         env:
@@ -165,7 +186,7 @@ jobs:
         with:
           target: ${{ matrix.target }}
           manylinux: ${{ matrix.manylinux }}
-          args: --release --out dist --interpreter ${{ matrix.interpreter || '3.10 3.11 3.12 3.13 3.14 pypy3.11' }}
+          args: --release --out dist --interpreter ${{ steps.arm64-interpreters.outputs.list || matrix.interpreter || '3.10 3.11 3.12 3.13 3.14 pypy3.11' }}
           rust-toolchain: stable
           docker-options: -e CI
           working-directory: python
