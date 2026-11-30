@@ -1,12 +1,8 @@
 """Check the Python bindings against the shared Nanopublication test suite."""
 
-from pathlib import Path
-
 import pytest
 from nanopub_sign import Nanopub
 from nanopub_testsuite_connector import NanopubTestSuite, TestSuiteEntry
-
-TESTSUITE_COMMIT_FILE = Path(__file__).resolve().parents[2] / "lib" / "tests" / "resources" / "testsuite.commit"
 
 INVALID_NANOPUBS_ACCEPTED_BY_CHECK = {
     "plain/assertion_graph_uri_not_matching.trig",
@@ -87,7 +83,7 @@ def as_param(entry: TestSuiteEntry, expected_failures: set[str], reason: str) ->
     return pytest.param(entry, id=entry_id(entry), marks=marks)
 
 
-testsuite = NanopubTestSuite.get_at_commit(TESTSUITE_COMMIT_FILE.read_text().strip())
+testsuite = NanopubTestSuite.get_latest()
 
 
 @pytest.mark.parametrize(

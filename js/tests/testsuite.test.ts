@@ -1,10 +1,6 @@
 import {beforeAll, describe, expect, test} from '@jest/globals';
-import {readFileSync} from 'fs';
-import {resolve} from 'path';
 import {NanopubTestSuite, TestSuiteEntry, TestSuiteSubfolder} from '@nanopub/nanopub-testsuite-connector-js';
 import {Nanopub} from '../pkg/node';
-
-const TESTSUITE_COMMIT = readFileSync(resolve(__dirname, '../../lib/tests/resources/testsuite.commit'), 'utf8').trim();
 
 const TESTSUITE_DOWNLOAD_TIMEOUT_MS = 120_000;
 
@@ -71,7 +67,7 @@ describe('Nanopublication test suite', () => {
   let testsuite: NanopubTestSuite;
 
   beforeAll(async () => {
-    testsuite = await NanopubTestSuite.getAtCommit(TESTSUITE_COMMIT);
+    testsuite = await NanopubTestSuite.getLatest();
   }, TESTSUITE_DOWNLOAD_TIMEOUT_MS);
 
   test.each(SUBFOLDERS)('valid %s nanopubs pass check', subfolder => {

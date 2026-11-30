@@ -12,20 +12,17 @@ use tar::Archive;
 /// Result type for test suite setup operations, which may run on a separate thread.
 type SetupResult<T> = Result<T, Box<dyn Error + Send + Sync>>;
 
-/// URL template of the Nanopublication test suite source archive, where `{commit}` is replaced by the commit SHA.
+/// URL of the source archive of the latest Nanopublication test suite, on its `main` branch.
 const TESTSUITE_ARCHIVE_URL: &str =
-    "https://github.com/Nanopublication/nanopub-testsuite/archive/{commit}.tar.gz";
-
-/// Commit of the Nanopublication test suite the tests run against, shared with the Python and JavaScript tests.
-const TESTSUITE_COMMIT: &str = include_str!("../resources/testsuite.commit");
+    "https://github.com/Nanopublication/nanopub-testsuite/archive/refs/heads/main.tar.gz";
 
 /// Root directory of the extracted test suite, initialized once per test binary.
 static TESTSUITE_ROOT: OnceLock<PathBuf> = OnceLock::new();
 
-/// Return the root directory of the Nanopublication test suite at the pinned commit.
+/// Return the root directory of the latest Nanopublication test suite.
 ///
-/// The suite is downloaded and extracted into the Cargo target directory on first use,
-/// and reused by later test runs until the pinned commit changes.
+/// The suite is downloaded once per test binary and extracted into the Cargo target directory,
+/// replacing the copy left by a previous run.
 ///
 /// # Returns
 ///
@@ -36,33 +33,27 @@ static TESTSUITE_ROOT: OnceLock<PathBuf> = OnceLock::new();
 /// Panics if the test suite cannot be downloaded or extracted.
 pub fn testsuite_root() -> &'static Path {
     TESTSUITE_ROOT.get_or_init(|| {
-        let commit = TESTSUITE_COMMIT.trim();
-        let root =
-            Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("nanopub-testsuite-{commit}"));
-        if !root.is_dir() {
-            download_testsuite(commit, &root).unwrap_or_else(|e| {
-                panic!("Failed to download the nanopub test suite at {commit}: {e}")
-            });
-        }
+        let root = Path::new(env!("CARGO_TARGET_TMPDIR")).join("nanopub-testsuite");
+        download_testsuite(&root)
+            .unwrap_or_else(|e| panic!("Failed to download the latest nanopub test suite: {e}"));
         root
     })
 }
 
-/// Download the test suite archive at the given commit and extract it into the given directory.
+/// Download the latest test suite archive and extract it into the given directory.
 ///
 /// # Arguments
 ///
-/// * `commit` - The commit SHA of the test suite to download.
 /// * `root` - The directory the test suite is extracted into.
 ///
 /// # Errors
 ///
 /// Returns an error if the archive cannot be downloaded or extracted.
-fn download_testsuite(commit: &str, root: &Path) -> SetupResult<()> {
-    let archive = fetch_archive(TESTSUITE_ARCHIVE_URL.replace("{commit}", commit))?;
+fn download_testsuite(root: &Path) -> SetupResult<()> {
+    let archive = fetch_archive(TESTSUITE_ARCHIVE_URL.to_string())?;
     let staging = root.with_extension(format!("partial-{}", process::id()));
     extract_without_top_directory(&archive, &staging)?;
-    publish_staged_directory(&staging, root)
+    replace_directory(&staging, root)
 }
 
 /// Fetch the archive at the given URL on a dedicated thread, so it can be called from both sync and async tests.
@@ -140,26 +131,21 @@ fn strip_top_directory(path: &Path) -> Option<PathBuf> {
     (is_safe && !relative.as_os_str().is_empty()).then_some(relative)
 }
 
-/// Move a fully extracted staging directory to its final location, tolerating a concurrent run that did it first.
+/// Replace the given directory with a fully extracted staging directory.
 ///
 /// # Arguments
 ///
 /// * `staging` - The directory holding the extracted test suite.
-/// * `root` - The final location of the test suite.
+/// * `root` - The final location of the test suite, removed first if it exists.
 ///
 /// # Errors
 ///
-/// Returns an error if the staging directory cannot be moved and the final location does not exist.
-fn publish_staged_directory(staging: &Path, root: &Path) -> SetupResult<()> {
-    match fs::rename(staging, root) {
-        Ok(()) => Ok(()),
-        Err(_) if root.is_dir() => {
-            fs::remove_dir_all(staging)?;
-            Ok(())
-        }
-        Err(e) => Err(Box::new(io::Error::new(
-            e.kind(),
-            format!("{e}: {}", root.display()),
-        ))),
+/// Returns an error if the previous directory cannot be removed or the staging directory cannot be moved.
+fn replace_directory(staging: &Path, root: &Path) -> SetupResult<()> {
+    if root.exists() {
+        fs::remove_dir_all(root)?;
     }
+    fs::rename(staging, root)
+        .map_err(|e| io::Error::new(e.kind(), format!("{e}: {}", root.display())))?;
+    Ok(())
 }
