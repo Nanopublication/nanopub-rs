@@ -1,7 +1,7 @@
 use base64::{engine, Engine as _};
 use rsa::pkcs1::{DecodeRsaPrivateKey, DecodeRsaPublicKey};
 use rsa::pkcs8::{DecodePrivateKey, DecodePublicKey, EncodePrivateKey, EncodePublicKey};
-use rsa::{RsaPrivateKey, RsaPublicKey};
+use rsa::{PrivateKey, PublicKey};
 use serde::{Deserialize, Serialize};
 use std::fmt;
 use std::io::{BufRead as _, BufReader};
@@ -66,10 +66,10 @@ impl ProfileBuilder {
             pubkey
         } else {
             // Generate public key from private key
-            let privkey = RsaPrivateKey::from_pkcs8_der(
+            let privkey = PrivateKey::from_pkcs8_der(
                 &engine::general_purpose::STANDARD.decode(&normalized_privkey)?,
             )?;
-            get_pubkey_str(&RsaPublicKey::from(&privkey))?
+            get_pubkey_str(&PublicKey::from(&privkey))?
         };
         // Check ORCID is valid
         if let Some(orcid) = &self.orcid_id {
@@ -148,16 +148,16 @@ impl ProfileBuilder {
 }
 
 impl NpProfile {
-    /// Get the private key as `RsaPrivateKey` struct
-    pub fn get_private_key(&self) -> Result<RsaPrivateKey, NpError> {
-        Ok(RsaPrivateKey::from_pkcs8_der(
+    /// Get the private key as `PrivateKey` struct
+    pub fn get_private_key(&self) -> Result<PrivateKey, NpError> {
+        Ok(PrivateKey::from_pkcs8_der(
             &engine::general_purpose::STANDARD.decode(&self.private_key)?,
         )?)
     }
 
-    /// Get the public key as `RsaPublicKey` struct
-    pub fn get_public_key(&self) -> Result<RsaPublicKey, NpError> {
-        Ok(RsaPublicKey::from(&self.get_private_key()?))
+    /// Get the public key as `PublicKey` struct
+    pub fn get_public_key(&self) -> Result<PublicKey, NpError> {
+        Ok(PublicKey::from(&self.get_private_key()?))
     }
 }
 
@@ -192,22 +192,22 @@ pub fn normalize_key(key: &str) -> Result<String, NpError> {
     // If it has PEM headers, parse and extract the base64 content
     if key_trimmed.starts_with("-----BEGIN") {
         // Try parsing as PKCS8 PEM private key
-        if let Ok(private_key) = RsaPrivateKey::from_pkcs8_pem(key_trimmed) {
+        if let Ok(private_key) = PrivateKey::from_pkcs8_pem(key_trimmed) {
             let der = private_key.to_pkcs8_der()?;
             return Ok(engine::general_purpose::STANDARD.encode(der.as_bytes()));
         }
         // Try parsing as PKCS1 PEM private key
-        if let Ok(private_key) = RsaPrivateKey::from_pkcs1_pem(key_trimmed) {
+        if let Ok(private_key) = PrivateKey::from_pkcs1_pem(key_trimmed) {
             let der = private_key.to_pkcs8_der()?;
             return Ok(engine::general_purpose::STANDARD.encode(der.as_bytes()));
         }
         // Try parsing as PKCS8 PEM public key
-        if let Ok(public_key) = RsaPublicKey::from_public_key_pem(key_trimmed) {
+        if let Ok(public_key) = PublicKey::from_public_key_pem(key_trimmed) {
             let der = public_key.to_public_key_der()?;
             return Ok(engine::general_purpose::STANDARD.encode(der.as_bytes()));
         }
         // Try parsing as PKCS1 PEM public key
-        if let Ok(public_key) = RsaPublicKey::from_pkcs1_pem(key_trimmed) {
+        if let Ok(public_key) = PublicKey::from_pkcs1_pem(key_trimmed) {
             let der = public_key.to_public_key_der()?;
             return Ok(engine::general_purpose::STANDARD.encode(der.as_bytes()));
         }
@@ -229,44 +229,35 @@ pub fn normalize_key(key: &str) -> Result<String, NpError> {
     Ok(key_trimmed.replace(['\n', '\r', ' ', '\t'], ""))
 }
 
-/// Get a public key string for a `RsaPublicKey`
-pub fn get_pubkey_str(pubkey: &RsaPublicKey) -> Result<String, NpError> {
+/// Get a public key string for a `PublicKey`
+pub fn get_pubkey_str(pubkey: &PublicKey) -> Result<String, NpError> {
     normalize_key(&pubkey.to_public_key_pem(rsa::pkcs8::LineEnding::LF)?)
 }
 
 /// Generate private/public key pair
 pub fn gen_keys() -> Result<(String, String), NpError> {
-    // rsa 0.9 requires rand_core 0.6 traits; rand 0.9 uses rand_core 0.9, so we can't use rand directly
-    // Bridge: implement rand_core 0.6's RngCore+CryptoRng on a wrapper backed by getrandom::fill.
     struct GetrandomRng;
-    impl rsa::rand_core::RngCore for GetrandomRng {
-        fn next_u32(&mut self) -> u32 {
+    impl rsa::rand_core::TryRng for GetrandomRng {
+        type Error = core::convert::Infallible;
+        fn try_next_u32(&mut self) -> Result<u32, Self::Error> {
             let mut b = [0u8; 4];
             getrandom::fill(&mut b).expect("getrandom failed");
-            u32::from_le_bytes(b)
+            Ok(u32::from_le_bytes(b))
         }
-        fn next_u64(&mut self) -> u64 {
+        fn try_next_u64(&mut self) -> Result<u64, Self::Error> {
             let mut b = [0u8; 8];
             getrandom::fill(&mut b).expect("getrandom failed");
-            u64::from_le_bytes(b)
+            Ok(u64::from_le_bytes(b))
         }
-        fn fill_bytes(&mut self, dest: &mut [u8]) {
-            getrandom::fill(dest).expect("getrandom failed");
-        }
-        fn try_fill_bytes(&mut self, dest: &mut [u8]) -> Result<(), rsa::rand_core::Error> {
+        fn try_fill_bytes(&mut self, dest: &mut [u8]) -> Result<(), Self::Error> {
             getrandom::fill(dest).expect("getrandom failed");
             Ok(())
         }
     }
-    impl rsa::rand_core::CryptoRng for GetrandomRng {}
-    // TODO: waiting for rsa v0.10
-    // use rand::rngs::{StdRng, SysRng};
-    // use rand::SeedableRng;
-    // let mut rng = StdRng::try_from_rng(&mut SysRng).expect("failed to seed RNG");
-    // let priv_key = RsaPrivateKey::new(&mut rng, 2048).expect("failed to generate a key");
+    impl rsa::rand_core::TryCryptoRng for GetrandomRng {}
 
-    let priv_key = RsaPrivateKey::new(&mut GetrandomRng, 2048).expect("failed to generate a key");
-    let pub_key = RsaPublicKey::from(&priv_key);
+    let priv_key = PrivateKey::new(&mut GetrandomRng, 2048).expect("failed to generate a key");
+    let pub_key = PublicKey::from(&priv_key);
     Ok((
         normalize_key(&priv_key.to_pkcs8_pem(rsa::pkcs8::LineEnding::LF)?)?,
         get_pubkey_str(&pub_key)?,
