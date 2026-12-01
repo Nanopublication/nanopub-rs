@@ -45,14 +45,22 @@ jobs:
         run: ./scripts/test-js.sh
 
   test-python:
-    name: 🐍 Tests Python
+    name: 🐍 Tests Python ${{ matrix.python-version }}
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ['3.10.22', '3.11.18', '3.12.16', '3.13.18', '3.14.10', '3.15.2']
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Set up uv
         uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
-          python-version: 3.12
+          python-version: ${{ matrix.python-version }}
       - run: rustup update
       - name: Run tests
         run: ./scripts/test-python.sh
