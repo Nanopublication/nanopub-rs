@@ -236,27 +236,7 @@ pub fn get_pubkey_str(pubkey: &PublicKey) -> Result<String, NpError> {
 
 /// Generate private/public key pair
 pub fn gen_keys() -> Result<(String, String), NpError> {
-    struct GetrandomRng;
-    impl rsa::rand_core::TryRng for GetrandomRng {
-        type Error = core::convert::Infallible;
-        fn try_next_u32(&mut self) -> Result<u32, Self::Error> {
-            let mut b = [0u8; 4];
-            getrandom::fill(&mut b).expect("getrandom failed");
-            Ok(u32::from_le_bytes(b))
-        }
-        fn try_next_u64(&mut self) -> Result<u64, Self::Error> {
-            let mut b = [0u8; 8];
-            getrandom::fill(&mut b).expect("getrandom failed");
-            Ok(u64::from_le_bytes(b))
-        }
-        fn try_fill_bytes(&mut self, dest: &mut [u8]) -> Result<(), Self::Error> {
-            getrandom::fill(dest).expect("getrandom failed");
-            Ok(())
-        }
-    }
-    impl rsa::rand_core::TryCryptoRng for GetrandomRng {}
-
-    let priv_key = PrivateKey::new(&mut GetrandomRng, 2048).expect("failed to generate a key");
+    let priv_key = PrivateKey::new(&mut getrandom::SysRng, 2048).expect("failed to generate a key");
     let pub_key = PublicKey::from(&priv_key);
     Ok((
         normalize_key(&priv_key.to_pkcs8_pem(rsa::pkcs8::LineEnding::LF)?)?,
