@@ -27,13 +27,8 @@ regex = "1.10"
 serde = { version = "1.0", features = ["derive"] }
 chrono = "0.4"
 rsa = { version = "0.10.0", default-features = false, features = ["encoding", "pkcs1v15"] }
-getrandom = { version = "0.3", default-features = false }
+getrandom = { version = "0.4.3", default-features = false, features = ["sys_rng"] }
 dsa = "0.6"
-
-# TODO: use rsa 0.10 when out
-# rsa = { version = "0.10.0-rc.15", default-features = false, features = ["encoding", "sha2" ] }
-# rand = { version = "0.10", features = ["std", "std_rng", "sys_rng"], default-features = false }
-# getrandom = { version = "0.4", features = ["wasm_js"] }
 
 # openssl-probe = "0.1"
 # sophia = { version = "0.8.0-alpha.3", git = "https://github.com/pchampin/sophia_rs.git", rev = "ec13628", features = ["jsonld"] }
