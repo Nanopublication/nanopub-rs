@@ -18,6 +18,6 @@ crate-type = ["cdylib"]
 [dependencies]
 nanopub.workspace = true
 tokio.workspace = true
-pyo3 = { version = "0.28", features = ["extension-module"] }
-pythonize = "0.28"
+pyo3 = { version = "0.30.1", features = ["extension-module"] }
+pythonize = "0.30.0"
 # pyo3-asyncio = "0.20"
