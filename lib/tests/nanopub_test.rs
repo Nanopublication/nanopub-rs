@@ -1,3 +1,6 @@
+mod common;
+
+use common::testsuite_root;
 use nanopub::{
     constants::TEST_SERVER,
     extract::extract_np_info,
@@ -40,7 +43,7 @@ async fn publish_nanopub_simple_rsa() -> Result<(), Box<dyn Error>> {
 
 #[tokio::test]
 async fn publish_proteinatlas() -> Result<(), Box<dyn Error>> {
-    let np_rdf = fs::read_to_string("tests/testsuite/valid/plain/proteinatlas-16-1.trig")?;
+    let np_rdf = fs::read_to_string(testsuite_root().join("valid/plain/proteinatlas-16-1.trig"))?;
     // let np_rdf = fs::read_to_string("./tests/resources/nanopub_test_blank.trig")?;
     let profile = ProfileBuilder::new(get_test_key()).build()?;
 
@@ -165,7 +168,7 @@ fn check_nanopub_test_blank() -> Result<(), Box<dyn Error>> {
 fn test_get_np_server() -> Result<(), Box<dyn Error>> {
     let _np_server = get_np_server(true);
     let np_server = get_np_server(false);
-    assert_eq!(np_server, "https://registry.np.trustyuri.net/");
+    assert_eq!(np_server, "https://registry.nanodash.net/");
     Ok(())
 }
 
@@ -368,5 +371,228 @@ async fn publish_from_scratch() -> Result<(), Box<dyn Error>> {
     let np = np.publish(Some(&profile), None).await?;
     println!("DEBUG: SCRATCH 2 {}", np.rdf()?);
     // assert!(res.is_err());
+    Ok(())
+}
+
+/// Load the simple test nanopub with one piece of its RDF replaced.
+///
+/// # Arguments
+///
+/// * `original` - The RDF snippet to replace, which must occur in the nanopub.
+/// * `replacement` - The RDF snippet put in its place.
+///
+/// # Returns
+///
+/// The modified nanopub RDF.
+///
+/// # Errors
+///
+/// Returns an error if the test nanopub cannot be read.
+fn simple_nanopub_replacing(original: &str, replacement: &str) -> Result<String, Box<dyn Error>> {
+    let np_rdf = fs::read_to_string("./tests/resources/simple1-rsa.trig")?;
+    assert!(np_rdf.contains(original), "Snippet not found: {original}");
+    Ok(np_rdf.replace(original, replacement))
+}
+
+#[test]
+fn check_rejects_nanopub_whose_graphs_share_a_uri() -> Result<(), Box<dyn Error>> {
+    let np_rdf = fs::read_to_string(testsuite_root().join("invalid/plain/graphs_uris_equal.trig"))?;
+    let error = Nanopub::new(np_rdf.as_str())?.check().unwrap_err();
+    assert!(
+        error
+            .0
+            .contains("the head and assertion graphs must have distinct URIs"),
+        "Unexpected error: {error}"
+    );
+    Ok(())
+}
+
+#[test]
+fn check_rejects_assertion_and_provenance_sharing_a_uri() -> Result<(), Box<dyn Error>> {
+    let np_rdf = simple_nanopub_replacing(
+        "np:hasProvenance :provenance",
+        "np:hasProvenance :assertion",
+    )?
+    .replace(":provenance {", ":assertion {");
+    let error = Nanopub::new(np_rdf.as_str())?.check().unwrap_err();
+    assert!(
+        error.0.contains("the assertion and provenance graphs must have distinct URIs, but both are <http://purl.org/nanopub/temp/mynanopub#assertion>"),
+        "Unexpected error: {error}"
+    );
+    Ok(())
+}
+
+#[test]
+fn check_rejects_ill_typed_literal() -> Result<(), Box<dyn Error>> {
+    let np_rdf = simple_nanopub_replacing(
+        "ex:mosquito ex:transmits ex:malaria .",
+        "ex:mosquito ex:hasWingCount \"two\"^^xsd:integer .",
+    )?;
+    let error = Nanopub::new(np_rdf.as_str())?.check().unwrap_err();
+    assert!(
+        error
+            .0
+            .contains("\"two\"^^<http://www.w3.org/2001/XMLSchema#integer>"),
+        "Unexpected error: {error}"
+    );
+    Ok(())
+}
+
+#[test]
+fn sign_rejects_ill_typed_literal_in_pubinfo() -> Result<(), Box<dyn Error>> {
+    let np_rdf = simple_nanopub_replacing(
+        "\"2014-07-24T18:05:11+01:00\"^^xsd:dateTime",
+        "\"2014-02-30T18:05:11+01:00\"^^xsd:dateTime",
+    )?;
+    let profile = ProfileBuilder::new(get_test_key()).build()?;
+    let error = Nanopub::new(np_rdf.as_str())?.sign(&profile).unwrap_err();
+    assert!(error.0.contains("2014-02-30"), "Unexpected error: {error}");
+    Ok(())
+}
+
+#[test]
+fn check_accepts_well_typed_literals() -> Result<(), Box<dyn Error>> {
+    let np_rdf = simple_nanopub_replacing(
+        "ex:mosquito ex:transmits ex:malaria .",
+        "ex:mosquito ex:hasWingCount \"2\"^^xsd:integer ;
+            ex:hasEggCount \"123456789012345678901234567890\"^^xsd:integer ;
+            ex:isVector \"true\"^^xsd:boolean ;
+            ex:hasBodyLength \"3.5e-3\"^^xsd:double ;
+            ex:wasFirstDescribedOn \"1758-01-01\"^^xsd:date ;
+            ex:hasNickname \"two\"^^ex:customDatatype .",
+    )?;
+    Nanopub::new(np_rdf.as_str())?.check()?;
+    Ok(())
+}
+
+#[test]
+fn check_accepts_trusty_nanopub_with_ill_typed_literal() -> Result<(), Box<dyn Error>> {
+    let np_rdf = fs::read_to_string(testsuite_root().join("valid/trusty/fair-maturity-1.trig"))?;
+    assert!(np_rdf.contains("\"2019-02-26\"^^xsd:dateTime"));
+    Nanopub::new(np_rdf.as_str())?.check()?;
+    Ok(())
+}
+
+#[tokio::test]
+async fn publish_rejects_signed_nanopub_with_ill_typed_literal() -> Result<(), Box<dyn Error>> {
+    let profile = ProfileBuilder::new(get_test_key()).build()?;
+    let np_rdf = fs::read_to_string("./tests/resources/simple1-rsa.trig")?;
+    let signed_rdf = Nanopub::new(np_rdf.as_str())?.sign(&profile)?.rdf()?;
+    let created = "\"2014-07-24T18:05:11+01:00\"^^xsd:dateTime";
+    assert!(signed_rdf.contains(created), "Snippet not found: {created}");
+    let ill_typed_rdf = signed_rdf.replace(created, "\"2014-07-24\"^^xsd:dateTime");
+    let error = Nanopub::new(ill_typed_rdf.as_str())?
+        .publish(None, None)
+        .await
+        .unwrap_err();
+    assert!(
+        error.0.contains("\"2014-07-24\""),
+        "Unexpected error: {error}"
+    );
+    Ok(())
+}
+
+/// Parse and check a nanopub of the test suite, expecting it to be rejected.
+///
+/// # Arguments
+///
+/// * `path` - The path of the nanopub in the test suite.
+///
+/// # Returns
+///
+/// The error message of the rejection.
+///
+/// # Errors
+///
+/// Returns an error if the file cannot be read or if the nanopub is accepted.
+fn testsuite_rejection(path: &str) -> Result<String, Box<dyn Error>> {
+    let np_rdf = fs::read_to_string(testsuite_root().join(path))?;
+    match Nanopub::new(np_rdf.as_str()).and_then(|np| np.check()) {
+        Ok(_) => Err(format!("{path} was accepted").into()),
+        Err(error) => Ok(error.0),
+    }
+}
+
+#[test]
+fn check_rejects_graphs_outside_nanopub_namespace() -> Result<(), Box<dyn Error>> {
+    for path in [
+        "invalid/plain/assertion_graph_uri_not_matching.trig",
+        "invalid/plain/provenance_graph_uri_not_matching.trig",
+        "invalid/plain/pubinfo_graph_uri_not_matching.trig",
+        "invalid/trusty/trusty2.trig",
+    ] {
+        let error = testsuite_rejection(path)?;
+        assert!(
+            error.contains("does not start with the nanopub"),
+            "Unexpected error for {path}: {error}"
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn new_rejects_head_graph_shorter_than_nanopub_uri() {
+    let np_rdf = r#"@prefix np: <http://www.nanopub.org/nschema#> .
+<http://ex.org/H> {
+    <http://example.org/a/long/nanopub/uri> a np:Nanopublication ;
+        np:hasAssertion <http://example.org/a/long/nanopub/uri/assertion> ;
+        np:hasProvenance <http://example.org/a/long/nanopub/uri/provenance> ;
+        np:hasPublicationInfo <http://example.org/a/long/nanopub/uri/pubinfo> .
+}
+"#;
+    let error = Nanopub::new(np_rdf).unwrap_err();
+    assert!(
+        error
+            .0
+            .contains("the head graph URI http://ex.org/H does not start with the nanopub URI"),
+        "Unexpected error: {error}"
+    );
+}
+
+#[test]
+fn check_accepts_dsa_signed_nanopub() -> Result<(), Box<dyn Error>> {
+    let np_rdf =
+        fs::read_to_string(testsuite_root().join("valid/signed/simple1-signed-dsa.1024.trig"))?;
+    let np = Nanopub::new(np_rdf.as_str())?;
+    assert_eq!(np.info.algo, "DSA");
+    np.check()?;
+    Ok(())
+}
+
+#[test]
+fn check_rejects_dsa_signature_not_matching_content() -> Result<(), Box<dyn Error>> {
+    let np_rdf =
+        fs::read_to_string(testsuite_root().join("invalid/signed/simple1-invalid-dsa.trig"))?;
+    let error = Nanopub::new(np_rdf.as_str())?.check().unwrap_err();
+    assert!(
+        error.0.contains("DSA verification error"),
+        "Unexpected error: {error}"
+    );
+    Ok(())
+}
+
+#[test]
+fn check_rejects_unsupported_signature_algorithm() -> Result<(), Box<dyn Error>> {
+    let profile = ProfileBuilder::new(get_test_key()).build()?;
+    let np_rdf = fs::read_to_string("./tests/resources/simple1-rsa.trig")?;
+    let signed_rdf = Nanopub::new(np_rdf.as_str())?.sign(&profile)?.rdf()?;
+    let declared_algorithm = "npx:hasAlgorithm \"RSA\"";
+    assert!(
+        signed_rdf.contains(declared_algorithm),
+        "Snippet not found: {declared_algorithm}"
+    );
+    let error = Nanopub::new(
+        signed_rdf
+            .replace(declared_algorithm, "npx:hasAlgorithm \"ECDSA\"")
+            .as_str(),
+    )?
+    .check()
+    .unwrap_err();
+    assert!(
+        error
+            .0
+            .contains("the signature algorithm ECDSA is not supported"),
+        "Unexpected error: {error}"
+    );
     Ok(())
 }

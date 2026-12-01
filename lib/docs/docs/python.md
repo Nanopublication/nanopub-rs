@@ -21,7 +21,7 @@ pip install nanopub-sign
 This process involves signing a Nanopublication RDF string using a specified RSA private key passed through the profile. The signing operation ensures that the Nanopub is authentically created by the holder of the private key.
 
 !!! success "Get a private key"
-    You can easily create and register a new private key on the [playground page](https://vemonet.github.io/nanopub-rs/playground.html) after login with your ORCID.
+    You can easily create and register a new private key on the [playground page](https://nanopublication.github.io/nanopub-rs/playground.html) after login with your ORCID.
 
 ```python title="sign.py"
 from nanopub_sign import Nanopub, NpProfile
@@ -102,7 +102,7 @@ print(np.rdf())
 
 If the provided `server_url` is empty, the nanopub will be published to the [test server](https://test.registry.knowledgepixels.com/). In this case the nanopub will not be available at [https://w3id.org/np/](https://w3id.org/np/), but at [https://test.registry.knowledgepixels.com/](https://test.registry.knowledgepixels.com/), e.g. [https://test.registry.knowledgepixels.com/RAKObyGXmbgTYWj2iN0XGgJv0yWNDQd_DTmAWUouGfIsM](https://test.registry.knowledgepixels.com/RAKObyGXmbgTYWj2iN0XGgJv0yWNDQd_DTmAWUouGfIsM)
 
-To publish to a production server use `get_np_server(true)`. With true for a random server in the network, and false for the [main nanopub server](https://server.np.trustyuri.net/), defaults to true.
+To publish to a production server use `get_np_server(true)`. With true for a random server in the network, and false for the [main nanopub server](https://registry.nanodash.net/), defaults to true.
 
 ```python
 from nanopub_sign import Nanopub, NpProfile, get_np_server

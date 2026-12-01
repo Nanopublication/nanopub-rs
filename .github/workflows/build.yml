@@ -35,7 +35,7 @@ jobs:
 
     runs-on: ${{ (matrix.os == 'linux' && 'ubuntu') || matrix.os }}-latest
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Add cross-compilation target
         run: rustup update && rustup target add ${{ matrix.target }}
@@ -49,14 +49,14 @@ jobs:
         run: echo -e "\n\n[target.aarch64-unknown-linux-gnu]\nlinker = \"aarch64-linux-gnu-gcc\"" >> .cargo/config.toml
         # This can't be directly added to cargo config.toml because it makes the wheel build fails
 
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
 
       - name: Build binary
         run: cargo build --release --target ${{ matrix.target }}
         working-directory: ./cli
 
       - name: Upload artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: nanopub_${{ matrix.target }}
           path: target/${{ matrix.target }}/release/nanopub-cli${{ matrix.os == 'windows' && '.exe' || '' }}
@@ -66,7 +66,7 @@ jobs:
         run: |
           mv target/${{ matrix.target }}/release/nanopub-cli${{ matrix.os == 'windows' && '.exe' || '' }} nanopub_${{ matrix.target }}${{ matrix.os == 'windows' && '.exe' || '' }}
 
-      - uses: softprops/action-gh-release@v1
+      - uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2.6.2
         if: startsWith(github.ref, 'refs/tags/')
         with:
           files: |
@@ -129,26 +129,22 @@ jobs:
             target: i686
             python-architecture: x86
             interpreter: 3.10 3.11 3.12 3.13 3.14
-          # TODO: this fails somehow now while it was just working before
-          # But I guess we can just put the blame on incompentency of windows devs with complex stuff like arch
-          # Crazy how macOS devs managed to get aarch64 working years ago so consistently while windows devs are still struggling
-          # Error: warning LNK4272: library machine type 'x64' conflicts with target machine type 'ARM64'␍
-          # - os: windows
-          #   target: aarch64
-          #   interpreter: 3.11 3.12 3.13 3.14
-          #   runs-on: windows-11-arm
-          #   python-architecture: arm64
+          - os: windows
+            target: aarch64
+            interpreter: 3.11 3.12 3.13 3.14
+            runs-on: windows-11-arm
+            python-architecture: arm64
 
     runs-on: ${{ matrix.runs-on || format('{0}-latest', (matrix.os == 'linux' && 'ubuntu') || matrix.os) }}
     # runs-on: ${{ (matrix.os == 'linux' && 'ubuntu') || matrix.os }}-latest
     steps:
-      - uses: actions/checkout@v6
-      - uses: docker/setup-qemu-action@v3
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
         if: matrix.os == 'linux' && matrix.target == 'aarch64'
         with:
           platforms: linux/${{ matrix.target }}
 
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.11'
           architecture: ${{ matrix.python-architecture || 'x64' }}
@@ -157,15 +153,40 @@ jobs:
       # generate self-schema now, so we don't have to do so inside docker in maturin build
       # - run: python generate_self_schema.py
 
+      - name: Install arm64 interpreters for Windows aarch64
+        if: matrix.os == 'windows' && matrix.target == 'aarch64'
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: |
+            3.11
+            3.12
+            3.13
+            3.14
+          architecture: arm64
+          update-environment: false
+
+      - name: Resolve arm64 interpreter paths for Windows aarch64
+        id: arm64-interpreters
+        if: matrix.os == 'windows' && matrix.target == 'aarch64'
+        shell: pwsh
+        run: |
+          $paths = "${{ matrix.interpreter }}".Split(' ') | ForEach-Object {
+            $found = Get-ChildItem "$env:RUNNER_TOOL_CACHE\Python\$_.*\arm64\python.exe" | Select-Object -Last 1
+            if (-not $found) { throw "No arm64 interpreter found for Python $_" }
+            $found.FullName
+          }
+          $paths | ForEach-Object { & $_ -c "import platform, sys; print(sys.version, platform.machine())" }
+          "list=$($paths -join ' ')" >> $env:GITHUB_OUTPUT
+
       - name: Build wheels
-        uses: PyO3/maturin-action@v1
+        uses: PyO3/maturin-action@e83996d129638aa358a18fbd1dfb82f0b0fb5d3b # v1.51.0
         env:
           CFLAGS_aarch64_unknown_linux_gnu: -D__ARM_ARCH=8
           # NOTE: ring linux aarch64 error: https://github.com/briansmith/ring/issues/1728
         with:
           target: ${{ matrix.target }}
           manylinux: ${{ matrix.manylinux }}
-          args: --release --out dist --interpreter ${{ matrix.interpreter || '3.10 3.11 3.12 3.13 3.14 pypy3.11' }}
+          args: --release --out dist --interpreter ${{ steps.arm64-interpreters.outputs.list || matrix.interpreter || '3.10 3.11 3.12 3.13 3.14 pypy3.11' }}
           rust-toolchain: stable
           docker-options: -e CI
           working-directory: python
@@ -173,7 +194,7 @@ jobs:
       - run: ${{ (matrix.os == 'windows' && 'dir') || 'ls -lh' }} python/dist/
       - run: twine check --strict python/dist/*
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: nanopub_wheel_${{ matrix.os }}_${{ matrix.target }}_${{ matrix.interpreter || 'all' }}_${{ matrix.manylinux }}
           path: python/dist
@@ -186,7 +207,7 @@ jobs:
           TWINE_PASSWORD: ${{ secrets.PYPI_TOKEN }}
 
       # - name: Publish to PyPI
-      #   uses: PyO3/maturin-action@v1
+      #   uses: PyO3/maturin-action@e83996d129638aa358a18fbd1dfb82f0b0fb5d3b # v1.51.0
       #   env:
       #     MATURIN_PYPI_TOKEN: ${{ secrets.PYPI_TOKEN }}
       #   with:
@@ -199,7 +220,7 @@ jobs:
     if: startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: rustup update
       - run: cargo login $CRATES_IO_TOKEN
         env:
@@ -214,12 +235,12 @@ jobs:
       release_body: ${{ steps.git-cliff.outputs.content }}
     steps:
       - name: Checkout
-        uses: actions/checkout@v6
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
 
       - name: Generate a changelog
-        uses: orhun/git-cliff-action@main
+        uses: orhun/git-cliff-action@a9a95522b26fe6403f7bb24031f21fb573d0f5ff # v4.9.1
         id: git-cliff
         with:
           config: cliff.toml
@@ -228,7 +249,7 @@ jobs:
           OUTPUT: CHANGES.md
 
       - name: Release
-        uses: softprops/action-gh-release@v2.2.1
+        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2.6.2
         with:
           body_path: CHANGES.md
         if: startsWith(github.ref, 'refs/tags/')
@@ -239,17 +260,17 @@ jobs:
       id-token: write  # Required for https://docs.npmjs.com/trusted-publishers
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           submodules: true
       - run: rustup update
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
 
       - name: Install wasm-pack for JS
         run: cargo install wasm-pack || true
 
       - name: Setup NodeJS
-        uses: actions/setup-node@v6
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: lts/*
           registry-url: 'https://registry.npmjs.org'
@@ -261,7 +282,7 @@ jobs:
         working-directory: ./js
 
       - name: Upload tarball
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: nanopub_sign_npm
           path: ./js/pkg

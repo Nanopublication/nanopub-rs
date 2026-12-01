@@ -9,7 +9,7 @@
     <!-- Tailwind CSS -->
     <script src="https://cdn.tailwindcss.com"></script>
     <script src="https://cdn.tailwindcss.com?plugins=typography"></script>
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/7.3.1/css/all.min.css">
     <!-- ORCID login widget -->
     <script src="assets/orcid-widget.js"></script>
     <script src="https://kjur.github.io/jsrsasign/jsrsasign-latest-all-min.js"></script>
@@ -26,7 +26,7 @@
         </a>
         in TriG or JSON-LD format.
         Everything is running in your browser, using the package
-        <a href="https://vemonet.github.io/nanopub-rs/packages" target="_blank" rel="noopener noreferrer">
+        <a href="https://nanopublication.github.io/nanopub-rs/packages" target="_blank" rel="noopener noreferrer">
           <b><code>@nanopub/sign</code></b>
         </a>
       </p>
@@ -49,7 +49,7 @@
           RSA private key file
         </a>
         that will be used to sign the Nanopub (you can use
-        <a href="https://raw.github.com/vemonet/nanopub-rs/main/lib/tests/resources/id_rsa" target="_blank" rel="noopener noreferrer">
+        <a href="https://raw.github.com/Nanopublication/nanopub-rs/main/lib/tests/resources/id_rsa" target="_blank" rel="noopener noreferrer">
           this one
         </a>
         for testing).
@@ -95,14 +95,14 @@
         <!-- Toggle to publish to test or prod server -->
         <div class="flex items-center justify-center">
           <span class="mr-2 text-sm" title="https://test.registry.knowledgepixels.com">Test Server</span>
-            <label for="toggleProd" class="flex items-center cursor-pointer" title="Test server: https://test.registry.knowledgepixels.com&#10;List of production servers: https://monitor.np.trustyuri.net">
+            <label for="toggleProd" class="flex items-center cursor-pointer" title="Test server: https://test.registry.knowledgepixels.com&#10;List of production servers: https://monitor.nanodash.net">
             <div class="relative">
               <input type="checkbox" id="toggleProd" class="sr-only" />
               <div class="block bg-gray-600 w-14 h-8 rounded-full"></div>
               <div class="dot absolute left-1 top-1 bg-white w-6 h-6 rounded-full transition"></div>
             </div>
             </label>
-          <span class="ml-2 text-sm" title="https://monitor.np.trustyuri.net">Production Network</span>
+          <span class="ml-2 text-sm" title="https://monitor.nanodash.net">Production Network</span>
         </div>
       </div>
 
@@ -174,7 +174,7 @@
           validate: true,
           schemas: [
             {
-              uri: "https://vemonet.github.io/nanopub-rs/assets/nanopub-schema.json",
+              uri: "https://nanopublication.github.io/nanopub-rs/assets/nanopub-schema.json",
               fileMatch: ["*"],
               schema: npJsonSchema
             },
@@ -307,7 +307,7 @@
           // "mode": "sandbox",
           // "returnUrl": "http://localhost:3000/playground.html",
           "mode": "live",
-          "returnUrl": "https://vemonet.github.io/nanopub-rs/playground.html",
+          "returnUrl": "https://nanopublication.github.io/nanopub-rs/playground.html",
           "clientId": "APP-TEANCMSUOPYZOGJ3",
           "onSuccess": onLogin,
           "onFail": onError,

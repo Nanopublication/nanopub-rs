@@ -1,0 +1,40 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": ["local>ashleycaselli/renovate-config"],
+  "automerge": false,
+  "rebaseWhen": "conflicted",
+  "lockFileMaintenance": { "enabled": true },
+  "packageRules": [
+    {
+      "description": "Only open a Cargo update when the new version is outside the range in Cargo.toml: in-range updates of Cargo.lock are left to lock file maintenance",
+      "matchManagers": ["cargo"],
+      "rangeStrategy": "replace"
+    },
+    {
+      "description": "Crates compiled into the published library, CLI, Python and npm packages are user-facing, so their updates are listed in the changelog",
+      "matchManagers": ["cargo"],
+      "matchDepTypes": ["dependencies", "workspace.dependencies"],
+      "semanticCommitType": "chore",
+      "semanticCommitScope": "core-deps"
+    },
+    {
+      "description": "Dev and build dependencies are not shipped; git-cliff leaves chore(deps) out of the changelog",
+      "matchManagers": ["cargo"],
+      "matchDepTypes": ["dev-dependencies", "build-dependencies"],
+      "semanticCommitType": "chore",
+      "semanticCommitScope": "deps"
+    },
+    {
+      "description": "The npm and Python manifests only hold build, test and docs tooling: the published packages ship the compiled Rust code",
+      "matchFileNames": ["js/package.json", "python/pyproject.toml", "lib/docs/pyproject.toml"],
+      "semanticCommitType": "chore",
+      "semanticCommitScope": "deps"
+    },
+    {
+      "description": "Lock file maintenance only refreshes versions within the ranges already declared, so it is not listed in the changelog",
+      "matchUpdateTypes": ["lockFileMaintenance"],
+      "semanticCommitType": "chore",
+      "semanticCommitScope": "deps"
+    }
+  ]
+}

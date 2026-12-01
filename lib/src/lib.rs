@@ -2,7 +2,7 @@
 // #![warn(missing_docs)]
 // #![doc(html_favicon_url = "https://raw.github.com/MaastrichtU-IDS/knowledge-collaboratory/main/frontend/app/assets/icon.png")]
 // #![doc(html_logo_url = "https://raw.github.com/MaastrichtU-IDS/knowledge-collaboratory/main/frontend/app/assets/icon.png")]
-// #![doc(issue_tracker_base_url = "https://github.com/vemonet/nanopub-rs/issues/")]
+// #![doc(issue_tracker_base_url = "https://github.com/Nanopublication/nanopub-rs/issues/")]
 // #![ no_implicit_prelude ]
 
 // #![doc = include_str!("../docs/docs/rust.md")]
@@ -12,11 +12,13 @@
 pub mod constants;
 pub mod error;
 pub mod extract;
+mod literal;
 pub mod nanopub;
 pub mod network;
 pub mod profile;
 pub mod sign;
 pub mod utils;
+mod verify;
 pub mod vocab;
 pub use error::NpError;
 /// A module to sign, publish, or check [Nanopublications](https://nanopub.net).

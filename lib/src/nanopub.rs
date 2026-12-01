@@ -1,10 +1,15 @@
-use crate::constants::{BOLD, END, NP_TEMP_URI, TEST_SERVER};
+use crate::constants::{
+    ASSERTION_SUFFIX, BOLD, END, HEAD_SUFFIX, NP_TEMP_URI, PROVENANCE_SUFFIX, PUBINFO_SUFFIX,
+    TEST_SERVER,
+};
 use crate::error::NpError;
 use crate::extract::{extract_np_info, NpInfo};
+use crate::literal::find_ill_typed_literal;
 use crate::network::{fetch_np, publish_np};
 use crate::profile::NpProfile;
 use crate::sign::{make_trusty, normalize_dataset, replace_bnodes, replace_ns_in_quads};
 use crate::utils::{parse_rdf, serialize_rdf, Namespace};
+use crate::verify::SignatureAlgorithm;
 use crate::vocab::{dct, foaf, np, npx, pav, prov};
 
 use base64::{engine, Engine as _};
@@ -14,8 +19,7 @@ use oxrdf::{
     Dataset, GraphNameRef, LiteralRef, NamedNode, NamedNodeRef, NamedOrBlankNodeRef, QuadRef,
     TripleRef,
 };
-use rsa::pkcs8::DecodePublicKey;
-use rsa::{sha2::Digest, sha2::Sha256, Pkcs1v15Sign, RsaPublicKey};
+use rsa::{sha2::Digest, sha2::Sha256, Pkcs1v15Sign};
 use std::collections::HashSet;
 use std::fmt;
 
@@ -121,6 +125,7 @@ impl Nanopub {
     /// ```
     pub fn check(mut self) -> Result<Self, NpError> {
         let _ = self.is_valid()?;
+        let signature_algorithm = SignatureAlgorithm::from_declared(&self.info.algo)?;
         let mut msg: String = "".to_string();
         if self.info.trusty_hash.is_empty() {
             msg = format!("{msg}1 valid (not trusty)");
@@ -156,13 +161,9 @@ impl Nanopub {
             )?;
             // println!("NORMED QUADS CHECK\n{}", norm_quads);
 
-            // Load public key, and regenerate and check the signature hash
-            RsaPublicKey::from_public_key_der(
+            signature_algorithm.verify(
                 &engine::general_purpose::STANDARD.decode(&self.info.public_key)?,
-            )?
-            .verify(
-                Pkcs1v15Sign::new::<Sha256>(),
-                &Sha256::digest(norm_quads.as_bytes()),
+                norm_quads.as_bytes(),
                 &engine::general_purpose::STANDARD.decode(self.info.signature.as_bytes())?,
             )?;
             msg = format!("{msg} with signature");
@@ -203,6 +204,7 @@ impl Nanopub {
     /// let np = Nanopub::new(&np_rdf).unwrap().sign(&profile);
     /// ```
     pub fn sign(mut self, profile: &NpProfile) -> Result<Self, NpError> {
+        self.ensure_well_typed_literals()?;
         // openssl_probe::init_ssl_cert_env_vars();
         // unsafe {
         //     openssl_probe::init_openssl_env_vars();
@@ -355,6 +357,7 @@ impl Nanopub {
             )));
         } else {
             // If no profile provided, but the nanopub is already signed, we verify it, then publish it
+            self.ensure_well_typed_literals()?;
             self.check()?
         };
         // Use test server if server_url not provided
@@ -468,8 +471,8 @@ impl Nanopub {
         let mut dataset = create_base_dataset()?;
         let np_ns = Namespace(NP_TEMP_URI.to_string());
         let key_declaration_iri = np_ns.get("keyDeclaration");
-        let assertion_iri = np_ns.get("assertion");
-        let prov_iri = np_ns.get("provenance");
+        let assertion_iri = np_ns.get(ASSERTION_SUFFIX);
+        let prov_iri = np_ns.get(PROVENANCE_SUFFIX);
         let key_declaration_node = key_declaration_iri.as_ref();
         let orcid_node = NamedNodeRef::new_unchecked(orcid);
         let assertion_node = assertion_iri.as_ref();
@@ -514,8 +517,34 @@ impl Nanopub {
         })
     }
 
+    /// Return an error if two of the head, assertion, provenance and pubinfo graphs have the same URI.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error naming the first two graphs found sharing a URI.
+    fn check_graphs_distinct(&self) -> Result<(), NpError> {
+        let graphs = [
+            ("head", &self.info.head),
+            ("assertion", &self.info.assertion),
+            ("provenance", &self.info.prov),
+            ("pubinfo", &self.info.pubinfo),
+        ];
+        for (index, (name, graph)) in graphs.iter().enumerate() {
+            if let Some((previous_name, _)) = graphs[..index]
+                .iter()
+                .find(|(_, previous_graph)| previous_graph == graph)
+            {
+                return Err(NpError(format!(
+                    "Invalid Nanopub: the {previous_name} and {name} graphs must have distinct URIs, but both are {graph}."
+                )));
+            }
+        }
+        Ok(())
+    }
+
     /// Check if Nanopub is valid: minimal required triples in assertion, prov, pubinfo graphs
     pub fn is_valid(&self) -> Result<bool, NpError> {
+        self.check_graphs_distinct()?;
         let prov_node = self.info.prov.as_ref();
         let pubinfo_node = self.info.pubinfo.as_ref();
         if self
@@ -577,7 +606,69 @@ impl Nanopub {
                 format!("Invalid Nanopub: it should have 4 graphs (head, assertion, provenance, pubinfo), but the given nanopub has {} graphs.", graph_names.len())
             ));
         }
+        self.check_graphs_in_namespace()?;
+        self.check_typed_literals()?;
         Ok(true)
+    }
+
+    /// Return an error if the URI of the head, assertion, provenance or pubinfo graph is outside the nanopub namespace.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error naming the first graph whose URI does not start with the nanopub namespace.
+    fn check_graphs_in_namespace(&self) -> Result<(), NpError> {
+        let namespace = self.info.ns.as_str();
+        let graphs = [
+            &self.info.head,
+            &self.info.assertion,
+            &self.info.prov,
+            &self.info.pubinfo,
+        ];
+        match graphs
+            .into_iter()
+            .find(|graph| !graph.as_str().starts_with(namespace))
+        {
+            Some(graph) => Err(NpError(format!(
+                "Invalid Nanopub: the graph URI {graph} does not start with the nanopub namespace {namespace}."
+            ))),
+            None => Ok(()),
+        }
+    }
+
+    /// Return an error if a literal of the nanopub is not a valid value of its datatype.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error naming the first ill-typed literal found.
+    fn ensure_well_typed_literals(&self) -> Result<(), NpError> {
+        match find_ill_typed_literal(&self.dataset) {
+            Some(literal) => Err(NpError(format!(
+                "Invalid Nanopub: the literal {literal} is not a valid value of its datatype."
+            ))),
+            None => Ok(()),
+        }
+    }
+
+    /// Validate the typed literals according to the state of the nanopub.
+    ///
+    /// A plain nanopub can still be corrected before being signed, so an ill-typed literal makes it invalid.
+    /// A signed or trusty nanopub is immutable and may already be published, so it has to stay verifiable:
+    /// its ill-typed literals are only reported as a warning.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the nanopub is neither signed nor trusty and contains an ill-typed literal.
+    fn check_typed_literals(&self) -> Result<(), NpError> {
+        if self.info.signature.is_empty() && self.info.trusty_hash.is_empty() {
+            return self.ensure_well_typed_literals();
+        }
+        if let Some(literal) = find_ill_typed_literal(&self.dataset) {
+            eprintln!(
+                "⚠️  Ill-typed literal {literal} in {}: the lexical form of a literal must be valid for its datatype, this nanopub may be missing from strict RDF stores",
+                self.info.uri
+            );
+        }
+        Ok(())
     }
 
     /// Returns the RDF of the nanopub
@@ -595,10 +686,10 @@ impl Nanopub {
 pub fn create_base_dataset() -> Result<Dataset, NpError> {
     let mut dataset = Dataset::new();
     let np_ns = Namespace(NP_TEMP_URI.to_string());
-    let assertion_iri = np_ns.get("assertion");
-    let prov_iri = np_ns.get("provenance");
-    let pubinfo_iri = np_ns.get("pubinfo");
-    let head_iri = np_ns.get("Head");
+    let assertion_iri = np_ns.get(ASSERTION_SUFFIX);
+    let prov_iri = np_ns.get(PROVENANCE_SUFFIX);
+    let pubinfo_iri = np_ns.get(PUBINFO_SUFFIX);
+    let head_iri = np_ns.get(HEAD_SUFFIX);
     let np_node = NamedNodeRef::new_unchecked(NP_TEMP_URI);
     let assertion_node = assertion_iri.as_ref();
     let head_graph = GraphNameRef::from(head_iri.as_ref());
