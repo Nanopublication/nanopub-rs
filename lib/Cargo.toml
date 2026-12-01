@@ -26,7 +26,7 @@ oxsdatatypes = "0.2"
 regex = "1.10"
 serde = { version = "1.0", features = ["derive"] }
 chrono = "0.4"
-rsa = { version = "0.9", default-features = false, features = ["pem", "sha2"] }
+rsa = { version = "0.10.0", default-features = false, features = ["encoding", "pkcs1v15"] }
 getrandom = { version = "0.3", default-features = false }
 dsa = "0.6"
 
