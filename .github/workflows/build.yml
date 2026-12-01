@@ -95,15 +95,15 @@ jobs:
           - os: linux
             manylinux: auto
             target: armv7  # 32-bit ARM
-            interpreter: 3.10 3.11 3.12 3.13 3.14
+            interpreter: 3.10 3.11 3.12 3.13 3.14 3.15
           - os: linux
             manylinux: auto
             target: ppc64le
-            interpreter: 3.10 3.11 3.12 3.13 3.14
+            interpreter: 3.10 3.11 3.12 3.13 3.14 3.15
           - os: linux
             manylinux: auto
             target: s390x
-            interpreter: 3.10 3.11 3.12 3.13 3.14
+            interpreter: 3.10 3.11 3.12 3.13 3.14 3.15
           - os: linux
             manylinux: auto
             target: x86_64
@@ -124,14 +124,14 @@ jobs:
           # x86_64 pypy3.10 failing due to ring
           - os: windows
             target: x86_64
-            interpreter: 3.10 3.11 3.12 3.13 3.14
+            interpreter: 3.10 3.11 3.12 3.13 3.14 3.15
           - os: windows
             target: i686
             python-architecture: x86
-            interpreter: 3.10 3.11 3.12 3.13 3.14
+            interpreter: 3.10 3.11 3.12 3.13 3.14 3.15
           - os: windows
             target: aarch64
-            interpreter: 3.11 3.12 3.13 3.14
+            interpreter: 3.11 3.12 3.13 3.14 3.15
             runs-on: windows-11-arm
             python-architecture: arm64
 
@@ -162,6 +162,7 @@ jobs:
             3.12
             3.13
             3.14
+            3.15
           architecture: arm64
           update-environment: false
 
@@ -186,7 +187,7 @@ jobs:
         with:
           target: ${{ matrix.target }}
           manylinux: ${{ matrix.manylinux }}
-          args: --release --out dist --interpreter ${{ steps.arm64-interpreters.outputs.list || matrix.interpreter || '3.10 3.11 3.12 3.13 3.14 pypy3.11' }}
+          args: --release --out dist --interpreter ${{ steps.arm64-interpreters.outputs.list || matrix.interpreter || '3.10 3.11 3.12 3.13 3.14 3.15 pypy3.11' }}
           rust-toolchain: stable
           docker-options: -e CI
           working-directory: python
