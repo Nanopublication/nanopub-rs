@@ -96,9 +96,8 @@ fn verify_rsa(public_key: &[u8], message: &[u8], signature: &[u8]) -> Result<(),
 ///
 /// Returns an error if the public key or the signature cannot be decoded, or if the signature does not match.
 fn verify_dsa(public_key: &[u8], message: &[u8], signature: &[u8]) -> Result<(), NpError> {
-    let verifying_key =
-        <dsa::VerifyingKey as dsa::pkcs8::DecodePublicKey>::from_public_key_der(public_key)
-            .map_err(|e| NpError(format!("Invalid DSA public key error: {e}")))?;
+    let verifying_key = dsa::VerifyingKey::from_public_key_der(public_key)
+        .map_err(|e| NpError(format!("Invalid DSA public key error: {e}")))?;
     let signature = dsa::Signature::try_from(signature).map_err(|_| {
         NpError("Invalid DSA signature: it is not a DER-encoded DSA signature.".to_string())
     })?;
