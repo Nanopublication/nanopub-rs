@@ -79,19 +79,14 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [linux, macos]
-        target: [x86_64, aarch64]
-        manylinux: [auto]
-        # interpreter: ["3.10 3.11 3.12 3.13"]
         include:
-          # Using pypy when possible for performance
           # manylinux for various platforms, plus x86_64 pypy
           - os: linux
             manylinux: auto
-            target: i686
+            target: x86_64
           - os: linux
-            manylinux: auto
-            target: aarch64 # -bit ARM
+            manylinux: 2_28
+            target: aarch64
           - os: linux
             manylinux: auto
             target: armv7  # 32-bit ARM
@@ -104,9 +99,6 @@ jobs:
             manylinux: auto
             target: s390x
             interpreter: 3.10 3.11 3.12 3.13 3.14 3.15
-          - os: linux
-            manylinux: auto
-            target: x86_64
           # musllinux
           - os: linux
             manylinux: musllinux_1_1
@@ -114,10 +106,15 @@ jobs:
           - os: linux
             manylinux: musllinux_1_1
             target: aarch64
+          - os: linux
+            manylinux: musllinux_1_2
+            target: i686
           # MacOS
           - os: macos
+            manylinux: auto
             target: x86_64
           - os: macos
+            manylinux: auto
             target: aarch64
           # Windows
           # x86_64 pypy builds are not PGO optimized, i686 not supported by pypy, aarch64 only 3.11 and up, also not PGO optimized
