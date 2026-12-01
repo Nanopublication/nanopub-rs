@@ -278,11 +278,14 @@ pub fn normalize_dataset(
             )
         };
 
-        let predicate = quad
-            .predicate
-            .into_owned()
-            .into_string()
-            .replace(base_ns, &norm_uri);
+        let predicate = if quad.predicate.as_str() == base_ns {
+            norm_uri.clone()
+        } else {
+            fix_normed_uri(
+                &quad.predicate.as_str().replace(base_ns, &norm_uri),
+                separator,
+            )
+        };
 
         let object = match quad.object {
             TermRef::NamedNode(iri) => {

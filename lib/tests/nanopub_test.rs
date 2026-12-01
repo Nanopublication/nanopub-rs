@@ -324,6 +324,7 @@ fn sign_nanopub_rewrites_temp_predicates() -> Result<(), Box<dyn Error>> {
     let signed_rdf = np.rdf()?;
     assert!(!signed_rdf.contains("http://purl.org/nanopub/temp/mynanopub#canUseInterface"));
     assert!(signed_rdf.contains("canUseInterface"));
+    Nanopub::new(&signed_rdf)?.check()?;
     Ok(())
 }
 
