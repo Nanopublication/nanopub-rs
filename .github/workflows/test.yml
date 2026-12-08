@@ -69,7 +69,7 @@ jobs:
     name: ☂️ Coverage
     runs-on: ubuntu-latest
     container:
-      image: xd009642/tarpaulin:0.37.6@sha256:f78758864bb9026c6bf82924dd0a264ac85c7cd54ccbe1ce5741dcb45da09e75
+      image: xd009642/tarpaulin:0.37.6@sha256:b78aee08e457eb9ba00a16048f89871513828c7a625d14250a99e0e420cd6612
       options: --security-opt seccomp=unconfined
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
